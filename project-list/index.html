@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project List</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: Caio's lab console, the same family as Skill Brain. Calm, focused.
+   IDEA: a mission board; each project is one slide you flip through.
+   PICTURE: one large project card at a time, ideas listed on it like a checklist.
+   COLOUR and TYPE: deep space ground, cyan accent, status colours; Chakra Petch + Inter.
+   LAYOUT: toolbar, big slide, dots and arrows below; one column on phones. */
+:root{--bg:#04070c;--card:#0a111b;--line:#1a2a3d;--ink:#e6f2ff;--dim:#8ba3bd;--holo:#4fd6ff;
+  --idea:#b98bff;--doing:#ffe14d;--done:#5ee38a;--paused:#8ba3bd;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 0%,#0b1a2c 0%,var(--bg) 60%);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--holo);outline-offset:2px}
+
+/* ---------- top bar ---------- */
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between;padding:24px max(5vw,16px) 8px;max-width:1100px;margin:0 auto}
+h1{font:600 clamp(28px,4vw,40px)/1.05 "Chakra Petch",sans-serif;margin:0}
+.count{color:var(--dim);font-size:15px;margin:4px 0 0}
+.tools{display:flex;flex-wrap:wrap;gap:8px}
+.btn{min-height:44px;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:#0d1724;font-weight:500}
+.btn:hover{border-color:var(--holo)}
+.btn.primary{background:var(--holo);border-color:var(--holo);color:#03121c;font-weight:600}
+.btn.danger{border-color:#ff6b81;color:#ff6b81;background:transparent}
+
+/* ---------- slides (a native horizontal scroller) ---------- */
+.deck{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:20px 0;max-width:1100px;margin:0 auto;scrollbar-width:none}
+.deck::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;scroll-snap-align:start;min-width:0;padding:0 max(5vw,16px)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:clamp(20px,4vw,40px);min-height:460px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);position:relative;overflow:hidden}
+.card::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:var(--s)}
+.status{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:500;color:var(--s);border:1px solid var(--s);border-radius:99px;padding:4px 12px}
+.status::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--s)}
+.card h2{font:600 clamp(28px,3.6vw,44px)/1.05 "Chakra Petch",sans-serif;margin:16px 0 12px;text-wrap:balance}
+.desc{color:#c3d4e6;margin:0 0 20px;white-space:pre-wrap}
+.meta{color:var(--dim);font-size:14px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+
+.ideas h3{font:600 18px "Chakra Petch",sans-serif;margin:0 0 4px;display:flex;justify-content:space-between}
+.ideas h3 span{color:var(--dim);font:500 14px Inter,sans-serif}
+.progress{height:6px;border-radius:99px;background:#16243a;overflow:hidden;margin:8px 0 14px}
+.progress i{display:block;height:100%;background:var(--s);transition:width .4s}
+.ideas ul{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:300px;overflow-y:auto}
+.ideas li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:#0d1724}
+.ideas li.done span{color:var(--dim);text-decoration:line-through}
+.ideas input[type=checkbox]{width:20px;height:20px;accent-color:var(--holo)}
+.x{width:36px;height:36px;border-radius:8px;border:0;background:transparent;color:var(--dim);font-size:20px}
+.x:hover{color:#ff6b81;background:#1a1620}
+.add-idea{display:flex;gap:8px;margin-top:12px}
+.add-idea input{flex:1;min-height:44px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#060c14;font-size:16px}
+.no-ideas{color:var(--dim);font-size:15px;padding:8px 0}
+
+/* ---------- navigation under the slides ---------- */
+.nav{display:flex;align-items:center;justify-content:center;gap:16px;padding:4px 16px 32px}
+.arrow{width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:#0d1724;font-size:20px}
+.arrow:disabled{opacity:.35;cursor:default}
+.dots{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:60vw}
+.dot{width:12px;height:12px;border-radius:50%;border:0;padding:0;background:#22344c}
+.dot[aria-current=true]{background:var(--holo);box-shadow:0 0 10px var(--holo)}
+
+.empty{text-align:center;padding:80px 20px;color:var(--dim)}
+
+/* ---------- dialog (pop-up form) ---------- */
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:24px;width:min(520px,92vw)}
+dialog::backdrop{background:#000a}
+dialog h2{font:600 24px "Chakra Petch",sans-serif;margin:0 0 16px}
+label{display:block;font-size:14px;color:var(--dim);margin:12px 0 6px}
+dialog input,dialog textarea,dialog select{width:100%;min-height:44px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#060c14;font-size:16px}
+dialog textarea{min-height:110px;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:20px}
+.row .left{margin-right:auto}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0d1724;border:1px solid var(--holo);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .25s;pointer-events:none}
+.toast.on{opacity:1}
+
+@media(max-width:700px){
+  .card{grid-template-columns:1fr;min-height:0}
+  .ideas ul{max-height:none}
+}
+@media(prefers-reduced-motion:reduce){.deck{scroll-behavior:auto}.progress i{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Project List</h1>
+    <p class="count" id="count"></p>
+  </div>
+  <div class="tools">
+    <button class="btn" id="backupBtn">Copy backup</button>
+    <button class="btn" id="restoreBtn">Restore</button>
+    <button class="btn primary" id="addBtn">+ Add project</button>
+  </div>
+</header>
+
+<main class="deck" id="deck" aria-label="Projects"></main>
+
+<nav class="nav" aria-label="Slide navigation">
+  <button class="arrow" id="prev" aria-label="Previous project">←</button>
+  <div class="dots" id="dots"></div>
+  <button class="arrow" id="next" aria-label="Next project">→</button>
+</nav>
+
+<!-- Pop-up form for adding or editing a project -->
+<dialog id="projectDialog">
+  <form id="projectForm">
+    <h2 id="dialogTitle">New project</h2>
+    <label for="fTitle">Name</label>
+    <input id="fTitle" required maxlength="80">
+    <label for="fDesc">What should it do?</label>
+    <textarea id="fDesc" maxlength="1000"></textarea>
+    <label for="fStatus">Status</label>
+    <select id="fStatus">
+      <option value="idea">Idea</option>
+      <option value="doing">In progress</option>
+      <option value="done">Done</option>
+      <option value="paused">Paused</option>
+    </select>
+    <div class="row">
+      <button type="button" class="btn danger left" id="deleteBtn">Delete</button>
+      <button type="button" class="btn" id="cancelBtn">Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Pop-up for "are you sure?" (the browser's confirm() is blocked here, so we build our own) -->
+<dialog id="confirmDialog">
+  <h2>Delete this project?</h2>
+  <p class="meta" id="confirmText"></p>
+  <div class="row">
+    <button class="btn" id="confirmNo">Keep it</button>
+    <button class="btn danger" id="confirmYes">Delete</button>
+  </div>
+</dialog>
+
+<!-- Pop-up for restoring a backup -->
+<dialog id="restoreDialog">
+  <form id="restoreForm">
+    <h2>Restore a backup</h2>
+    <label for="fBackup">Paste the text you copied with "Copy backup"</label>
+    <textarea id="fBackup" required></textarea>
+    <div class="row">
+      <button type="button" class="btn" id="restoreCancel">Cancel</button>
+      <button type="submit" class="btn primary">Restore</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+// ============ PART 1: the starting data ============
+// Used only the very first time (when nothing is saved yet).
+const STARTER = [
+  { id: "p1", title: "Personal Skill Tracker", status: "doing", created: "2026-11-26",
+    description: "A 3D hologram brain split into big fields (Business, Technology, Society, Science, Health). Each field, sub-field and skill has a % made from milestones.",
+    ideas: [
+      { id: "i1", text: "Sci-fi hologram look", done: true },
+      { id: "i2", text: "Add fields and milestones from inside the app", done: false },
+      { id: "i3", text: "Click a lobe: camera zooms in, sub-fields appear as small glowing balls", done: false } ] },
+  { id: "p2", title: "Project List", status: "doing", created: "2026-11-26",
+    description: "A slide for every project with a short description and its own list of ideas. Add projects and ideas with buttons.",
+    ideas: [
+      { id: "i4", text: "Save to localStorage", done: true },
+      { id: "i5", text: "Future: 3D skills map, small balls you zoom into and click to open a slide", done: false } ] },
+  { id: "p3", title: "Espaço Zen", status: "doing", created: "2026-11-26",
+    description: "Website and patient system for the therapy space.",
+    ideas: [
+      { id: "i6", text: "Top menu that opens a side bar: Services, About us, Courses & products, Reviews, Location & contacts, FAQ", done: false },
+      { id: "i7", text: "\"Quero saber mais\" button", done: false } ] },
+  { id: "p4", title: "Reverse Engineering", status: "idea", created: "2026-11-26",
+    description: "Rebuild simplified clones of Spotify, Netflix and others to learn how they work, and study their system design.",
+    ideas: [
+      { id: "i8", text: "Spotify clone: playlists + player with my own music files", done: false },
+      { id: "i9", text: "Netflix clone: catalog page, rows of posters, video player", done: false },
+      { id: "i10", text: "Study each app's system design (how it streams, caches, recommends)", done: false } ] },
+];
+
+const STATUS = {
+  idea:   { label: "Idea",        color: "var(--idea)" },
+  doing:  { label: "In progress", color: "var(--doing)" },
+  done:   { label: "Done",        color: "var(--done)" },
+  paused: { label: "Paused",      color: "var(--paused)" },
+};
+
+// ============ PART 2: saving and loading (localStorage) ============
+const KEY = "caio-project-list";
+
+function load() {
+  try {
+    const saved = localStorage.getItem(KEY);
+    if (saved) return JSON.parse(saved);
+  } catch (e) { /* storage blocked: just use the starter list */ }
+  return structuredClone(STARTER);
+}
+
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(projects)); } catch (e) {}
+}
+
+let projects = load();
+let current = 0;        // which slide is showing
+let editingId = null;   // which project the form is editing (null = new one)
+
+// ============ PART 3: small helpers ============
+const $ = (id) => document.getElementById(id);
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const today = () => new Date().toISOString().slice(0, 10);
+
+function el(tag, props = {}, ...children) {
+  // creates an HTML element: el("p", { className: "meta" }, "hello")
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("on");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.remove("on"), 1800);
+}
+
+// ============ PART 4: drawing one slide ============
+function slideFor(p) {
+  const st = STATUS[p.status] || STATUS.idea;
+  const doneCount = p.ideas.filter((i) => i.done).length;
+  const pct = p.ideas.length ? Math.round((doneCount / p.ideas.length) * 100) : 0;
+
+  // left side: name, status, description, buttons
+  const info = el("div", {},
+    el("span", { className: "status" }, st.label),
+    el("h2", {}, p.title),
+    el("p", { className: "desc" }, p.description || "No description yet."),
+    el("p", { className: "meta" }, "Created " + p.created),
+    el("div", { className: "actions" },
+      el("button", { className: "btn", onclick: () => openForm(p.id) }, "Edit")));
+
+  // right side: the ideas list
+  const list = el("ul");
+  for (const idea of p.ideas) {
+    const box = el("input", { type: "checkbox", checked: idea.done,
+      ariaLabel: "Mark idea as done",
+      onchange: () => { idea.done = box.checked; update(); } });
+    list.append(el("li", { className: idea.done ? "done" : "" },
+      box,
+      el("span", {}, idea.text),
+      el("button", { className: "x", ariaLabel: "Delete idea", title: "Delete idea",
+        onclick: () => { p.ideas = p.ideas.filter((i) => i.id !== idea.id); update(); } }, "×")));
+  }
+
+  const input = el("input", { placeholder: "New idea…", maxLength: 200, ariaLabel: "New idea" });
+  const form = el("form", { className: "add-idea", onsubmit: (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+      p.ideas.push({ id: newId(), text, done: false });
+      update();
+      setTimeout(() => document.querySelector(`[data-id="${p.id}"] .add-idea input`)?.focus(), 0);
+    } },
+    input, el("button", { className: "btn primary", type: "submit" }, "+ Idea"));
+
+  const progress = el("div", { className: "progress" }, el("i", { style: `width:${pct}%` }));
+
+  const ideas = el("div", { className: "ideas" },
+    el("h3", {}, "Ideas", el("span", {}, `${doneCount} of ${p.ideas.length} done`)),
+    progress,
+    p.ideas.length ? list : el("p", { className: "no-ideas" }, "No ideas yet. Add the first one below."),
+    form);
+
+  const card = el("article", { className: "card" }, info, ideas);
+  card.style.setProperty("--s", st.color);
+  const slide = el("section", { className: "slide", ariaLabel: p.title }, card);
+  slide.dataset.id = p.id;
+  return slide;
+}
+
+// ============ PART 5: drawing everything ============
+function render() {
+  const deck = $("deck");
+  if (!projects.length) {
+    deck.replaceChildren(el("div", { className: "slide empty" },
+      el("p", {}, "No projects yet. Press “+ Add project” to start.")));
+  } else {
+    deck.replaceChildren(...projects.map(slideFor));
+  }
+  current = Math.min(current, Math.max(projects.length - 1, 0));
+
+  $("dots").replaceChildren(...projects.map((p, i) =>
+    el("button", { className: "dot", ariaLabel: "Go to " + p.title, title: p.title,
+      onclick: () => goTo(i) })));
+
+  const active = projects.filter((p) => p.status === "doing").length;
+  $("count").textContent = `${projects.length} projects · ${active} in progress`;
+  goTo(current, false);
+}
+
+// save + redraw, keeping the same slide in view
+function update() {
+  save();
+  const keep = current;
+  render();
+  goTo(keep, false);
+}
+
+// ============ PART 6: moving between slides ============
+function goTo(i, smooth = true) {
+  if (!projects.length) return;
+  current = Math.max(0, Math.min(i, projects.length - 1));
+  const deck = $("deck");
+  // every slide is exactly as wide as the deck, so slide N starts at N × width
+  deck.scrollTo({ left: current * deck.clientWidth, behavior: smooth ? "smooth" : "instant" });
+  markNav();
+}
+
+function markNav() {
+  [...$("dots").children].forEach((d, i) => d.setAttribute("aria-current", String(i === current)));
+  $("prev").disabled = current === 0;
+  $("next").disabled = current >= projects.length - 1;
+}
+
+$("prev").onclick = () => goTo(current - 1);
+$("next").onclick = () => goTo(current + 1);
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest("input, textarea, select, dialog")) return;   // don't steal typing
+  if (e.key === "ArrowRight") goTo(current + 1);
+  if (e.key === "ArrowLeft") goTo(current - 1);
+});
+
+// when you swipe or scroll by hand, work out which slide is in view
+let scrollTimer;
+$("deck").addEventListener("scroll", () => {
+  clearTimeout(scrollTimer);
+  scrollTimer = setTimeout(() => {
+    const deck = $("deck");
+    current = Math.round(deck.scrollLeft / (deck.clientWidth || 1));
+    current = Math.max(0, Math.min(current, projects.length - 1));
+    markNav();
+  }, 80);
+});
+
+// if the window changes size, line the current slide up again
+const resizeWatch = new ResizeObserver(() => goTo(current, false));
+resizeWatch.observe($("deck"));
+
+// ============ PART 7: the add / edit form ============
+function openForm(id = null) {
+  editingId = id;
+  const p = projects.find((x) => x.id === id);
+  $("dialogTitle").textContent = p ? "Edit project" : "New project";
+  $("fTitle").value = p ? p.title : "";
+  $("fDesc").value = p ? p.description : "";
+  $("fStatus").value = p ? p.status : "idea";
+  $("deleteBtn").hidden = !p;
+  $("projectDialog").showModal();
+  $("fTitle").focus();
+}
+
+$("addBtn").onclick = () => openForm();
+$("cancelBtn").onclick = () => $("projectDialog").close();
+
+$("projectForm").onsubmit = (e) => {
+  e.preventDefault();
+  const data = { title: $("fTitle").value.trim(), description: $("fDesc").value.trim(), status: $("fStatus").value };
+  if (!data.title) return;
+  if (editingId) {
+    Object.assign(projects.find((x) => x.id === editingId), data);   // change the existing one
+  } else {
+    projects.push({ id: newId(), created: today(), ideas: [], ...data }); // add a new one at the end
+    current = projects.length - 1;
+  }
+  $("projectDialog").close();
+  update();
+  toast(editingId ? "Saved" : "Project added");
+};
+
+// ============ PART 8: deleting (with "are you sure?") ============
+$("deleteBtn").onclick = () => {
+  const p = projects.find((x) => x.id === editingId);
+  $("confirmText").textContent = `“${p.title}” and its ${p.ideas.length} ideas will be removed.`;
+  $("confirmDialog").showModal();
+};
+$("confirmNo").onclick = () => $("confirmDialog").close();
+$("confirmYes").onclick = () => {
+  projects = projects.filter((x) => x.id !== editingId);
+  $("confirmDialog").close();
+  $("projectDialog").close();
+  update();
+  toast("Project deleted");
+};
+
+// ============ PART 9: backup and restore ============
+$("backupBtn").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(projects, null, 2));
+    toast("Backup copied. Paste it somewhere safe.");
+  } catch (e) {
+    toast("Couldn't copy here. Try the file on your PC.");
+  }
+};
+$("restoreBtn").onclick = () => { $("fBackup").value = ""; $("restoreDialog").showModal(); };
+$("restoreCancel").onclick = () => $("restoreDialog").close();
+$("restoreForm").onsubmit = (e) => {
+  e.preventDefault();
+  try {
+    const data = JSON.parse($("fBackup").value);
+    if (!Array.isArray(data) || !data.every((p) => p.title && Array.isArray(p.ideas))) throw new Error();
+    projects = data;
+    current = 0;
+    $("restoreDialog").close();
+    update();
+    toast("Backup restored");
+  } catch (err) {
+    toast("That text isn't a valid backup");
+  }
+};
+
+// ============ PART 10: start! ============
+render();
+}
+</script>
+</body>
+</html>

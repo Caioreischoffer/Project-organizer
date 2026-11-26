@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skill Brain</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a quiet sci-fi lab console, calm and precise.
+   IDEA: a holographic scan of the mind on a lab display.
+   PICTURE: the 3D brain fills the right side; hovered lobes pop out and light up.
+   COLOUR and TYPE: deep space ground, hologram cyan, each field its own colour; Chakra Petch + Inter.
+   LAYOUT: flashcard panel left, brain right; stacks brain-first on phones. */
+:root{--bg:#04070c;--panel:#0a111b;--line:#1a2a3d;--ink:#e6f2ff;--dim:#8ba3bd;--holo:#4fd6ff;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(ellipse at 70% 45%,#0b1a2c 0%,var(--bg) 62%);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow:hidden}
+.app{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);height:100vh}
+.panel{padding:28px 24px;border-right:1px solid var(--line);background:linear-gradient(180deg,#08101aee,#060b12ee);overflow-y:auto;display:flex;flex-direction:column;gap:20px}
+h1{font:600 30px/1.05 "Chakra Petch",sans-serif;margin:0;text-wrap:balance}
+.sub{color:var(--dim);font-size:14px;margin:6px 0 0}
+.card{border:1px solid var(--line);border-radius:14px;padding:20px;background:var(--panel);position:relative;overflow:hidden;transition:border-color .3s}
+.card::after{content:"";position:absolute;inset:0;background:linear-gradient(120deg,transparent 40%,color-mix(in srgb,var(--c,#4fd6ff) 14%,transparent));pointer-events:none}
+.card h2{font:600 26px/1.1 "Chakra Petch",sans-serif;margin:0;color:var(--c,var(--ink))}
+.big{font:600 44px/1 "Chakra Petch",sans-serif;margin:12px 0 8px}
+.bar{height:8px;border-radius:99px;background:#16243a;overflow:hidden}
+.bar>i{display:block;height:100%;width:0;border-radius:inherit;background:var(--c,var(--holo));box-shadow:0 0 12px var(--c,var(--holo));transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.subs{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:12px}
+.subs li{display:grid;grid-template-columns:1fr auto;gap:4px 10px;font-size:15px}
+.subs .bar{grid-column:1/-1;height:5px}
+.subs b{font-weight:500;color:var(--dim);font-variant-numeric:tabular-nums}
+.empty{color:var(--dim);font-size:15px;margin:10px 0 0}
+.fields{display:flex;flex-wrap:wrap;gap:8px}
+.fields button{font:500 14px Inter,sans-serif;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:99px;padding:10px 14px;min-height:44px;cursor:pointer;display:flex;align-items:center;gap:8px}
+.fields button i{width:10px;height:10px;border-radius:50%;background:var(--c)}
+.fields button[aria-pressed=true]{border-color:var(--c);background:color-mix(in srgb,var(--c) 15%,transparent)}
+.fields button:focus-visible{outline:2px solid var(--holo);outline-offset:2px}
+.note{font-size:13px;color:var(--dim);margin-top:auto}
+.stage{position:relative}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
+.stage canvas:active{cursor:grabbing}
+.tag{position:absolute;pointer-events:none;transform:translate(-50%,-120%);font:600 15px "Chakra Petch",sans-serif;padding:6px 12px;border-radius:8px;background:#04070ccc;border:1px solid var(--c);color:var(--c);white-space:nowrap;opacity:0;transition:opacity .2s}
+.tag.on{opacity:1}
+.hint{position:absolute;left:50%;top:18px;transform:translateX(-50%);font-size:13px;color:var(--dim);white-space:nowrap}
+.loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--holo);font:500 15px "Chakra Petch",sans-serif;letter-spacing:.02em}
+@media(max-width:760px){
+  body{overflow:auto}
+  .app{grid-template-columns:1fr;grid-template-rows:56vh auto;height:auto}
+  .stage{order:-1;min-height:56vh}
+  .panel{border-right:0;border-top:1px solid var(--line);overflow:visible}
+}
+@media(prefers-reduced-motion:reduce){.bar>i{transition:none}}
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+  "three-mesh-bvh":"https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.8.3/build/index.module.js"
+}}
+</script>
+</head>
+<body>
+<div class="app">
+  <aside class="panel">
+    <div>
+      <h1>Skill Brain</h1>
+      <p class="sub">Drag to rotate, scroll to zoom. Hover or tap a part of the brain.</p>
+    </div>
+    <div class="card" id="card">
+      <h2 id="cardTitle">Pick a field</h2>
+      <p class="empty" id="cardEmpty">Each lobe is one big field of knowledge. Its percentage is the average of everything inside it.</p>
+      <div id="cardBody" hidden>
+        <div class="big" id="cardPct">0%</div>
+        <div class="bar"><i id="cardBar"></i></div>
+        <ul class="subs" id="cardSubs"></ul>
+      </div>
+    </div>
+    <div class="fields" id="fields"></div>
+    <p class="note">Sample percentages, to show how the tracker will look.</p>
+  </aside>
+  <main class="stage" id="stage">
+    <div class="loading" id="loading">Scanning brain…</div>
+    <div class="tag" id="tag"></div>
+    <div class="hint">Drag to rotate · Scroll to zoom</div>
+  </main>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { computeBoundsTree, acceleratedRaycast } from "three-mesh-bvh";
+
+{
+// ===== PART 1: the data (a tree of skills) =====
+// Small items have milestones (done / total). Bigger fields get their % from their children.
+const FIELDS = {
+  region_frontal:    { name: "Business",   color: "#ffa23a", children: [
+    { name: "Finances", done: 4, total: 10 },
+    { name: "Entrepreneurship", done: 3, total: 10 } ] },
+  region_parietal:   { name: "Technology", color: "#ffe14d", children: [
+    { name: "Programming", children: [
+      { name: "HTML", done: 8, total: 10 },
+      { name: "CSS", done: 6, total: 10 },
+      { name: "Programming logic", done: 7, total: 10 } ] },
+    { name: "AI", done: 3, total: 10 } ] },
+  region_temporal:   { name: "Society",    color: "#5ee38a", children: [
+    { name: "Politics", done: 2, total: 8 },
+    { name: "Geopolitics", done: 3, total: 10 },
+    { name: "Geography", done: 3, total: 10 } ] },
+  region_occipital:  { name: "Science",    color: "#b98bff", children: [
+    { name: "Space", done: 2, total: 10 } ] },
+  region_cerebellum: { name: "Health",     color: "#ff6b81", children: [
+    { name: "Nutrition", done: 5, total: 10 },
+    { name: "Muscles", done: 4, total: 10 } ] },
+};
+
+// ===== PART 2: the roll-up (recursion!) =====
+// A leaf: done / total. A parent: the average of its children.
+function percent(node) {
+  if (!node.children) return Math.round((node.done / node.total) * 100);
+  const sum = node.children.reduce((acc, child) => acc + percent(child), 0);
+  return Math.round(sum / node.children.length);
+}
+
+// ===== PART 3: the panel on the left =====
+const $ = (id) => document.getElementById(id);
+function showCard(key) {
+  const card = $("card");
+  if (!key) {
+    card.style.removeProperty("--c");
+    $("cardTitle").textContent = "Pick a field";
+    $("cardEmpty").hidden = false;
+    $("cardBody").hidden = true;
+    return;
+  }
+  const f = FIELDS[key];
+  const pct = percent(f);
+  card.style.setProperty("--c", f.color);
+  $("cardTitle").textContent = f.name;
+  $("cardEmpty").hidden = true;
+  $("cardBody").hidden = false;
+  $("cardPct").textContent = pct + "%";
+  $("cardBar").style.width = pct + "%";
+  const list = $("cardSubs");
+  list.replaceChildren(...f.children.map((child) => {
+    const li = document.createElement("li");
+    const name = document.createElement("span");
+    name.textContent = child.name;
+    const value = document.createElement("b");
+    value.textContent = percent(child) + "%";
+    const bar = document.createElement("div");
+    bar.className = "bar";
+    const fill = document.createElement("i");
+    fill.style.width = percent(child) + "%";
+    bar.append(fill);
+    li.append(name, value, bar);
+    return li;
+  }));
+  for (const b of $("fields").children) b.setAttribute("aria-pressed", String(b.dataset.key === key));
+}
+
+// Buttons under the card (also how phones pick a field, since phones can't hover)
+$("fields").replaceChildren(...Object.entries(FIELDS).map(([key, f]) => {
+  const b = document.createElement("button");
+  b.dataset.key = key;
+  b.style.setProperty("--c", f.color);
+  b.setAttribute("aria-pressed", "false");
+  const dot = document.createElement("i");
+  b.append(dot, document.createTextNode(f.name));
+  b.addEventListener("click", () => select(selected === key ? null : key));
+  return b;
+}));
+
+// ===== PART 4: the 3D scene (camera, lights, renderer) =====
+const stage = $("stage");
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
+camera.position.set(-4.2, 0.9, -1.2);
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+stage.prepend(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0x9fdcff, 0x0a1830, 1.2));
+const key = new THREE.DirectionalLight(0xffffff, 2.2);
+key.position.set(-3, 4, -2);
+scene.add(key);
+const back = new THREE.DirectionalLight(0x4fd6ff, 1.5);
+back.position.set(3, 1, 3);
+scene.add(back);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.minDistance = 2.6;
+controls.maxDistance = 7;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.6;
+
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  // narrow screens (phones): move the camera back so the whole brain fits
+  camera.position.setLength(4.5 / Math.min(1, camera.aspect * 1.15));
+}
+const ro = new ResizeObserver(resize);
+ro.observe(stage);
+
+// ===== PART 5: the hologram material (our own mini shader) =====
+// A shader is a tiny program the graphics card runs for every pixel.
+// Ours: edges glow (Fresnel), moving scan lines, see-through, colors add up like light.
+const clock = new THREE.Clock();
+const time = { value: 0 };                     // shared by all parts, ticks every frame
+function hologramMaterial(litColor) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: time,
+      uAmount: { value: 0 },                   // 0 = resting, 1 = hovered
+      uHolo: { value: new THREE.Color(0x3fc8ff) },
+      uLit: { value: new THREE.Color(litColor) },
+    },
+    vertexShader: `
+      varying vec3 vNormal; varying vec3 vView; varying float vY;
+      void main() {
+        vec4 world = modelMatrix * vec4(position, 1.0);
+        vec4 view = viewMatrix * world;
+        vNormal = normalize(normalMatrix * normal);
+        vView = normalize(-view.xyz);
+        vY = world.y;
+        gl_Position = projectionMatrix * view;
+      }`,
+    fragmentShader: `
+      uniform float uTime; uniform float uAmount; uniform vec3 uHolo; uniform vec3 uLit;
+      varying vec3 vNormal; varying vec3 vView; varying float vY;
+      void main() {
+        float edge = 1.0 - abs(dot(normalize(vNormal), vView));   // 0 facing you, 1 on edges
+        float glow = pow(edge, 2.2);
+        float scan = 0.7 + 0.3 * sin(vY * 140.0 - uTime * 3.0);   // thin moving lines
+        float sweep = smoothstep(0.96, 1.0, sin(vY * 2.0 - uTime * 1.2)); // a bright band passing by
+        vec3 color = mix(uHolo, uLit, uAmount);
+        float strength = (0.10 + glow * 1.1 + sweep * 0.35) * scan * (1.0 + uAmount * 0.8);
+        gl_FragColor = vec4(color * strength, 1.0);
+      }`,
+    transparent: true,
+    blending: THREE.AdditiveBlending,          // light adds up: overlapping parts glow brighter
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+}
+
+// A glowing ring under the brain, like a hologram projector
+const ring = new THREE.Mesh(
+  new THREE.RingGeometry(0.95, 0.99, 96),
+  new THREE.MeshBasicMaterial({ color: 0x3fc8ff, transparent: true, opacity: 0.35, side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending, depthWrite: false }));
+ring.rotation.x = -Math.PI / 2;
+ring.position.y = -0.95;
+scene.add(ring);
+
+// ===== PART 6: load the brain =====
+THREE.Mesh.prototype.raycast = acceleratedRaycast;            // fast mouse picking
+THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
+
+const brain = new THREE.Group();
+scene.add(brain);
+const regions = [];   // the 5 clickable parts (the ones you see move)
+const hitboxes = [];
+
+const loader = new GLTFLoader();
+
+// The model is stored as JSON with its binary data written as base64 text.
+// We turn it back into a binary .glb in memory, then hand it to the loader.
+async function loadBrain() {
+  const json = await (await fetch("./brain.json")).json();
+  const text = atob(json.buffers[0].uri.split(",")[1]);   // base64 -> raw bytes
+  const bin = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) bin[i] = text.charCodeAt(i);
+  delete json.buffers[0].uri;
+
+  // A .glb is: a 12-byte header, then a JSON chunk, then a binary chunk (each padded to 4 bytes)
+  const pad = (n) => (4 - (n % 4)) % 4;
+  let jsonBytes = new TextEncoder().encode(JSON.stringify(json));
+  jsonBytes = Uint8Array.from([...jsonBytes, ...new Array(pad(jsonBytes.length)).fill(32)]);
+  const binLen = bin.length + pad(bin.length);
+  const total = 12 + 8 + jsonBytes.length + 8 + binLen;
+  const glb = new ArrayBuffer(total);
+  const view = new DataView(glb);
+  view.setUint32(0, 0x46546c67, true); view.setUint32(4, 2, true); view.setUint32(8, total, true);
+  view.setUint32(12, jsonBytes.length, true); view.setUint32(16, 0x4e4f534a, true);
+  new Uint8Array(glb, 20, jsonBytes.length).set(jsonBytes);
+  const at = 20 + jsonBytes.length;
+  view.setUint32(at, binLen, true); view.setUint32(at + 4, 0x004e4942, true);
+  new Uint8Array(glb, at + 8, bin.length).set(bin);
+  return new Promise((ok, fail) => loader.parse(glb, "", ok, fail));
+}
+
+loadBrain().then((gltf) => {
+  const root = gltf.scene;
+  const box = new THREE.Box3().setFromObject(root);
+  const center = box.getCenter(new THREE.Vector3());
+  root.position.sub(center);                    // put the brain's middle at (0,0,0)
+  brain.add(root);
+  brain.updateMatrixWorld(true);
+
+  root.traverse((obj) => {
+    if (!obj.isMesh) return;
+    obj.material = hologramMaterial(FIELDS[obj.name]?.color || 0x3fc8ff);
+    if (!FIELDS[obj.name]) return;              // the stem is decoration only
+    obj.geometry.computeBoundsTree();
+    const mid = new THREE.Box3().setFromObject(obj).getCenter(new THREE.Vector3());
+    obj.userData = {
+      key: obj.name,
+      home: obj.position.clone(),
+      // pop-out direction = from the brain's center toward this region's center
+      dir: mid.clone().normalize(),
+      mid,
+      target: 0,       // 0 = resting, 1 = popped out
+      amount: 0,
+      base: new THREE.Color(0x1c5fd6),
+      lit: new THREE.Color(FIELDS[obj.name].color),
+    };
+    regions.push(obj);
+
+    // Invisible twin on "layer 1": the camera doesn't draw layer 1, but the laser checks it.
+    // Because it never moves, a popped-out part can't slide away from under the mouse.
+    const box = new THREE.Mesh(obj.geometry);
+    box.position.copy(obj.position);
+    box.quaternion.copy(obj.quaternion);
+    box.scale.copy(obj.scale);
+    box.layers.set(1);
+    box.userData.key = obj.name;
+    obj.parent.add(box);
+    hitboxes.push(box);
+  });
+  $("loading").remove();
+}).catch(() => { $("loading").textContent = "Could not load the brain model."; });
+
+// ===== PART 7: hover + click (raycasting = shooting a laser from the mouse) =====
+const ray = new THREE.Raycaster();
+ray.firstHitOnly = true;
+ray.layers.set(1);           // only look at the invisible hitboxes
+const mouse = new THREE.Vector2();
+let hovered = null, selected = null, pointerInside = false;
+
+renderer.domElement.addEventListener("pointermove", (e) => {
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  pointerInside = true;
+});
+renderer.domElement.addEventListener("pointerleave", () => { pointerInside = false; });
+
+let downAt = null;
+renderer.domElement.addEventListener("pointerdown", (e) => { downAt = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener("pointerup", (e) => {
+  if (!downAt) return;
+  const moved = Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]);
+  downAt = null;
+  if (moved > 6) return;                          // that was a drag, not a click
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  const hit = pick();
+  select(hit ? (hit === selected ? null : hit) : null);
+});
+
+function pick() {
+  ray.setFromCamera(mouse, camera);
+  const hits = ray.intersectObjects(hitboxes, false);
+  return hits.length ? hits[0].object.userData.key : null;
+}
+
+function select(key) {
+  selected = key;
+  showCard(key || hovered);
+}
+
+// ===== PART 8: the animation loop (runs ~60 times per second) =====
+const tag = $("tag");
+const tmp = new THREE.Vector3();
+function frame() {
+  const now = pointerInside ? pick() : null;
+  if (now !== hovered) {
+    hovered = now;
+    if (!selected) showCard(hovered);
+  }
+  controls.autoRotate = !hovered && !selected;
+
+  const active = hovered || selected;
+  for (const r of regions) {
+    const d = r.userData;
+    d.target = (d.key === hovered || d.key === selected) ? 1 : 0;
+    d.amount += (d.target - d.amount) * 0.12;              // ease toward the target
+    r.position.copy(d.home).addScaledVector(d.dir, d.amount * 0.16);
+    r.material.uniforms.uAmount.value = d.amount;      // the shader blends to the field color
+  }
+
+  // floating name tag above the active region
+  const r = regions.find((x) => x.userData.key === active);
+  if (r) {
+    tmp.copy(r.userData.mid).addScaledVector(r.userData.dir, 0.35);
+    brain.localToWorld(tmp).project(camera);
+    tag.style.left = ((tmp.x + 1) / 2) * stage.clientWidth + "px";
+    tag.style.top = ((1 - tmp.y) / 2) * stage.clientHeight + "px";
+    tag.textContent = FIELDS[active].name + " · " + percent(FIELDS[active]) + "%";
+    tag.style.setProperty("--c", FIELDS[active].color);
+    tag.classList.add("on");
+  } else {
+    tag.classList.remove("on");
+  }
+
+  time.value = clock.getElapsedTime();
+  controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+resize();
+frame();
+}
+</script>
+</body>
+</html>
