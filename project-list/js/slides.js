@@ -3,6 +3,8 @@
 import { state, save, STATUS, newId } from "./data.js";
 import { $, el } from "./dom.js";
 import { EMPTY_IDEAS_TEXT } from "./texts.js";
+import { countUp } from "./countup.js";
+
 // main.js gives us this function, so the Edit button can open the form
 // without slides.js importing main.js (that would be a circular import).
 let onEdit = () => {};
@@ -56,8 +58,14 @@ function slideFor(p) {
 
   const progress = el("div", { className: "progress" }, el("i", { style: `width:${pct}%` }));
 
+  // "X of Y done": each number in its own <span class="num"> so it can count up
+  const doneNum = el("span", { className: "num" });
+  const totalNum = el("span", { className: "num" });
+  countUp(doneNum, "done:" + p.id, doneCount);          // the key is unique per project
+  countUp(totalNum, "total:" + p.id, p.ideas.length);
+
   const ideas = el("div", { className: "ideas" },
-    el("h3", {}, "Ideas", el("span", {}, `${doneCount} of ${p.ideas.length} done`)),
+    el("h3", {}, "Ideas", el("span", {}, doneNum, " of ", totalNum, " done")),
     progress,
     p.ideas.length ? list : el("p", { className: "no-ideas" }, EMPTY_IDEAS_TEXT),
     form);
@@ -85,8 +93,13 @@ export function render() {
     el("button", { className: "dot", ariaLabel: "Go to " + p.title, title: p.title,
       onclick: () => goTo(i) })));
 
+  // header: "4 projects · 3 in progress", the two numbers count up
   const active = projects.filter((p) => p.status === "doing").length;
-  $("count").textContent = `${projects.length} projects · ${active} in progress`;
+  const projectsNum = el("span", { className: "num" });
+  const activeNum = el("span", { className: "num" });
+ $("count").replaceChildren(projectsNum, projects === 1 ?  " project · " : " projects · ", activeNum, " in progress");
+  countUp(projectsNum, "projects", projects.length);
+  countUp(activeNum, "active", active);
   goTo(state.current, false);
 }
 
