@@ -1,0 +1,1 @@
+export const EMPTY_IDEAS_TEXT = "No ideas yet. Add the first one below."

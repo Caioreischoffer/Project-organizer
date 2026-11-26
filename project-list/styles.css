@@ -1,0 +1,77 @@
+/* VOICE: Caio's lab console, the same family as Skill Brain. Calm, focused.
+   IDEA: a mission board; each project is one slide you flip through.
+   PICTURE: one large project card at a time, ideas listed on it like a checklist.
+   COLOUR and TYPE: deep space ground, cyan accent, status colours; Chakra Petch + Inter.
+   LAYOUT: toolbar, big slide, dots and arrows below; one column on phones. */
+:root{--bg:#04070c;--card:#0a111b;--line:#1a2a3d;--ink:#e6f2ff;--dim:#8ba3bd;--holo:#4fd6ff;
+  --idea:#b98bff;--doing:#ffe14d;--done:#5ee38a;--paused:#8ba3bd;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 0%,#0b1a2c 0%,var(--bg) 60%);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--holo);outline-offset:2px}
+
+/* ---------- top bar ---------- */
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between;padding:24px max(5vw,16px) 8px;max-width:1100px;margin:0 auto}
+h1{font:600 clamp(28px,4vw,40px)/1.05 "Chakra Petch",sans-serif;margin:0}
+.count{color:var(--dim);font-size:15px;margin:4px 0 0}
+.tools{display:flex;flex-wrap:wrap;gap:8px}
+.btn{min-height:44px;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:#0d1724;font-weight:500}
+.btn:hover{border-color:var(--holo)}
+.btn.primary{background:var(--holo);border-color:var(--holo);color:#03121c;font-weight:600}
+.btn.danger{border-color:#ff6b81;color:#ff6b81;background:transparent}
+
+/* ---------- slides (a native horizontal scroller) ---------- */
+.deck{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:20px 0;max-width:1100px;margin:0 auto;scrollbar-width:none}
+.deck::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;scroll-snap-align:start;min-width:0;padding:0 max(5vw,16px)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:clamp(20px,4vw,40px);min-height:460px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);position:relative;overflow:hidden}
+.card::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:var(--s)}
+.status{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:500;color:var(--s);border:1px solid var(--s);border-radius:99px;padding:4px 12px}
+.status::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--s)}
+.card h2{font:600 clamp(28px,3.6vw,44px)/1.05 "Chakra Petch",sans-serif;margin:16px 0 12px;text-wrap:balance}
+.desc{color:#c3d4e6;margin:0 0 20px;white-space:pre-wrap}
+.meta{color:var(--dim);font-size:14px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+
+.ideas h3{font:600 18px "Chakra Petch",sans-serif;margin:0 0 4px;display:flex;justify-content:space-between}
+.ideas h3 span{color:var(--dim);font:500 14px Inter,sans-serif}
+.progress{height:6px;border-radius:99px;background:#16243a;overflow:hidden;margin:8px 0 14px}
+.progress i{display:block;height:100%;background:var(--s);transition:width .4s}
+.ideas ul{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:300px;overflow-y:auto}
+.ideas li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:#0d1724}
+.ideas li.done span{color:var(--dim);text-decoration:line-through}
+.ideas input[type=checkbox]{width:20px;height:20px;accent-color:var(--holo)}
+.x{width:36px;height:36px;border-radius:8px;border:0;background:transparent;color:var(--dim);font-size:20px}
+.x:hover{color:#ff6b81;background:#1a1620}
+.add-idea{display:flex;gap:8px;margin-top:12px}
+.add-idea input{flex:1;min-height:44px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#060c14;font-size:16px}
+.no-ideas{color:var(--dim);font-size:15px;padding:8px 0}
+
+/* ---------- navigation under the slides ---------- */
+.nav{display:flex;align-items:center;justify-content:center;gap:16px;padding:4px 16px 32px}
+.arrow{width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:#0d1724;font-size:20px}
+.arrow:disabled{opacity:.35;cursor:default}
+.dots{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:60vw}
+.dot{width:12px;height:12px;border-radius:50%;border:0;padding:0;background:#22344c}
+.dot[aria-current=true]{background:var(--holo);box-shadow:0 0 10px var(--holo)}
+
+.empty{text-align:center;padding:80px 20px;color:var(--dim)}
+
+/* ---------- dialog (pop-up form) ---------- */
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:24px;width:min(520px,92vw)}
+dialog::backdrop{background:#000a}
+dialog h2{font:600 24px "Chakra Petch",sans-serif;margin:0 0 16px}
+label{display:block;font-size:14px;color:var(--dim);margin:12px 0 6px}
+dialog input,dialog textarea,dialog select{width:100%;min-height:44px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#060c14;font-size:16px}
+dialog textarea{min-height:110px;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:20px}
+.row .left{margin-right:auto}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0d1724;border:1px solid var(--holo);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .25s;pointer-events:none}
+.toast.on{opacity:1}
+
+@media(max-width:700px){
+  .card{grid-template-columns:1fr;min-height:0}
+  .ideas ul{max-height:none}
+}
+@media(prefers-reduced-motion:reduce){.deck{scroll-behavior:auto}.progress i{transition:none}}
