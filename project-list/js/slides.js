@@ -27,12 +27,20 @@ function slideFor(p) {
   for (const idea of p.ideas) {
     const box = el("input", { type: "checkbox", checked: idea.done,
       ariaLabel: "Mark idea as done",
-      onchange: () => { idea.done = box.checked; update(); } });
-    list.append(el("li", { className: idea.done ? "done" : "" },
+      onchange: () => {
+        idea.done = box.checked;                         // 1. change the data
+        update();                                        // 2. save + redraw (same as before)
+        animateToggle(p.id, idea.id, idea.done, pct);    // 3. animate the NEW row (pct = % before the tick)
+      } });
+    const row = el("li", { className: idea.done ? "done" : "" },
       box,
-      el("span", {}, idea.text),
+      // inner .txt span: the outer span is a grid item (always a block), but the
+      // strike line needs an INLINE element so it can follow the text across lines
+      el("span", {}, el("span", { className: "txt" }, idea.text)),
       el("button", { className: "x", ariaLabel: "Delete idea", title: "Delete idea",
-        onclick: () => { p.ideas = p.ideas.filter((i) => i.id !== idea.id); update(); } }, "×")));
+        onclick: () => { p.ideas = p.ideas.filter((i) => i.id !== idea.id); update(); } }, "×"));
+    row.dataset.ideaId = idea.id;   // so animateToggle can find this row after the redraw
+    list.append(row);
   }
 
   const input = el("input", { placeholder: "New idea…", maxLength: 200, ariaLabel: "New idea" });
@@ -88,6 +96,46 @@ export function update() {
   const keep = state.current;
   render();
   goTo(keep, false);
+}
+
+// ============ Tick animation ============
+// render() builds brand-new elements that appear already in their FINAL state,
+// so CSS has nothing to animate. The trick:
+//   a) turn transitions OFF and jump the new row and bar back to their OLD state,
+//   b) force the browser to apply that old state right now (a "reflow"),
+//   c) turn transitions back ON and switch to the NEW state: CSS animates old -> new.
+// Why OFF in step a)? render() already made the browser style the new elements in
+// their final state (goTo reads deck.clientWidth). Without OFF, the browser would
+// see "new -> old -> new", treat it as a reversal and cancel the animation.
+// All steps happen in the same moment, so the row can never get stuck in the
+// old state. The data is already saved; this only changes how it looks.
+function animateToggle(projectId, ideaId, done, pctBefore) {
+  const slide = document.querySelector(`[data-id="${CSS.escape(projectId)}"]`);
+  const row = slide?.querySelector(`[data-idea-id="${CSS.escape(ideaId)}"]`);
+  const bar = slide?.querySelector(".progress i");
+  if (!row || !bar) return;
+
+  const box = row.querySelector("input");
+  const pctNow = bar.style.width;
+
+  row.classList.add("no-anim");           // a) transitions off...
+  bar.classList.add("no-anim");
+  row.classList.toggle("done", !done);    //    ...and back to how it looked before
+  bar.style.width = pctBefore + "%";
+
+  void row.offsetWidth;                   // b) reading a size forces the browser to apply the old state now
+
+  row.classList.remove("no-anim");        // c) transitions on, then the new state:
+  bar.classList.remove("no-anim");
+  row.classList.toggle("done", done);     //    the line draws / retracts
+  bar.style.width = pctNow;               //    the bar slides to its new width
+  bar.classList.add("glow");              //    and glows for a moment
+  if (done) box.classList.add("pop");     //    the box pops only when ticking
+
+  // Keyboard users keep their place after the redraw. This must come LAST:
+  // focus() also makes the browser apply styles, and if it ran before step a)
+  // the browser would see "new -> old -> new" and cancel the animation.
+  box.focus({ preventScroll: true });
 }
 
 // ============ Moving between slides ============
