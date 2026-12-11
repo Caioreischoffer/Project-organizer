@@ -1,8 +1,11 @@
 // main.js — the starting point. Connects the header buttons and the pop-ups
-// (add/edit form, delete confirm, backup/restore), then draws the app.
+// (add/edit form, delete confirm, backup/restore, mute), then starts every part of the app.
 import { state, newId, today } from "./data.js";
 import { $, toast } from "./dom.js";
 import { initSlides, render, update } from "./slides.js";
+import { initViews } from "./views.js";
+import { initSpotlight } from "./spotlight.js";
+import { initSound, blip, isMuted, setMuted } from "./sound.js";
 
 // ============ The add / edit form ============
 function openForm(id = null) {
@@ -15,6 +18,7 @@ function openForm(id = null) {
   $("deleteBtn").hidden = !p;
   $("projectDialog").showModal();
   $("fTitle").focus();
+  blip("confirm");
 }
 
 $("addBtn").onclick = () => openForm();
@@ -32,6 +36,7 @@ $("projectForm").onsubmit = (e) => {
   }
   $("projectDialog").close();
   update();
+  blip("confirm");
   toast(state.editingId ? "Saved" : "Project added");
 };
 
@@ -54,6 +59,7 @@ $("confirmYes").onclick = () => {
 $("backupBtn").onclick = async () => {
   try {
     await navigator.clipboard.writeText(JSON.stringify(state.projects, null, 2));
+    blip("confirm");
     toast("Backup copied. Paste it somewhere safe.");
   } catch (e) {
     toast("Couldn't copy here. Try the file on your PC.");
@@ -70,12 +76,40 @@ $("restoreForm").onsubmit = (e) => {
     state.current = 0;
     $("restoreDialog").close();
     update();
+    blip("confirm");
     toast("Backup restored");
   } catch (err) {
     toast("That text isn't a valid backup");
   }
 };
 
+// ============ Sound: mute button + hover blips ============
+function showMute() {
+  const muted = isMuted();
+  $("muteBtn").setAttribute("aria-pressed", String(muted));   // pressed = muted; the label stays "Mute sounds"
+  $("iconSound").hidden = muted;
+  $("iconMuted").hidden = !muted;
+}
+$("muteBtn").onclick = () => {
+  setMuted(!isMuted());
+  showMute();
+  blip("confirm");   // plays only when sound was just turned ON
+};
+
+// a soft blip when the mouse moves onto a button (once per button, not on every pixel)
+let lastHovered = null;
+document.addEventListener("pointerover", (e) => {
+  if (e.pointerType !== "mouse") return;
+  const target = e.target.closest("button");
+  if (target === lastHovered) return;
+  lastHovered = target;
+  if (target && !target.disabled) blip("hover");
+});
+
 // ============ Start! ============
+initSound();
+showMute();
+initSpotlight();
 initSlides({ onEdit: openForm });   // give slides.js the function its Edit buttons call
 render();
+initViews();

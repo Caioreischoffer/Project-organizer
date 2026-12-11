@@ -1,113 +1,331 @@
-/* VOICE: Caio's lab console, the same family as Skill Brain. Calm, focused.
-   IDEA: a mission board; each project is one slide you flip through.
-   PICTURE: one large project card at a time, ideas listed on it like a checklist.
-   COLOUR and TYPE: deep space ground, cyan accent, status colours; Chakra Petch + Inter.
-   LAYOUT: toolbar, big slide, dots and arrows below; one column on phones. */
-:root{--bg:#04070c;--card:#0a111b;--line:#1a2a3d;--ink:#e6f2ff;--dim:#8ba3bd;--holo:#4fd6ff;
-  --idea:#b98bff;--doing:#ffe14d;--done:#5ee38a;--paused:#8ba3bd;color-scheme:dark}
+/* VOICE: Caio's lab console, the same family as Skill Brain. Calm, focused, a little sci-fi.
+   IDEA: a mission board. Each project is a slide you flip through, or a glowing ball you fly to.
+   PICTURE: one large project card at a time; in Balls view, a hologram cluster of projects.
+   COLOUR and TYPE: deep space ground, hologram cyan accent, one colour per status; Chakra Petch + Inter.
+   LAYOUT: top bar (title, counts, view toggle, tools), then the active view. One column on phones. */
+
+/* =====================================================================
+   1. DESIGN TOKENS: every colour, size and timing lives here.
+   Components below only use these variables (no loose hex values).
+   ===================================================================== */
+:root{
+  color-scheme:dark;
+
+  /* colour: surfaces, from back to front */
+  --bg:#04070c;            /* page */
+  --bg-glow:#0b1a2c;       /* soft light at the top of the page */
+  --surface:#0a111b;       /* cards, dialogs */
+  --surface-2:#0d1724;     /* buttons, idea rows */
+  --surface-inset:#060c14; /* text inputs */
+  --track:#16243a;         /* empty progress bar */
+  --dot:#22344c;           /* inactive nav dot */
+  --line:#1a2a3d;          /* borders */
+  --line-strong:#27405c;   /* borders on hover/focus areas */
+
+  /* colour: text */
+  --ink:#e6f2ff;           /* main text */
+  --ink-2:#c3d4e6;         /* long text (descriptions) */
+  --dim:#8ba3bd;           /* muted text */
+
+  /* colour: accents */
+  --holo:#4fd6ff;          /* hologram cyan */
+  --on-holo:#03121c;       /* text on a cyan button */
+  --danger:#ff6b81;
+  --danger-bg:#1a1620;
+
+  /* colour: project status (also read by balls.js for the 3D balls) */
+  --idea:#b98bff;
+  --doing:#ffe14d;
+  --done:#5ee38a;
+  --paused:#8ba3bd;
+
+  /* type */
+  --font-display:"Chakra Petch",system-ui,sans-serif;
+  --font-body:Inter,system-ui,sans-serif;
+  --text-xs:13px;
+  --text-sm:14px;
+  --text-md:16px;
+  --text-lg:18px;
+
+  /* space (4px steps) */
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --sp-8:32px;
+  --gutter:max(5vw,16px);  /* side padding of the page */
+  --page-max:1100px;
+
+  /* shape */
+  --r-sm:8px; --r-md:10px; --r-lg:16px; --r-xl:20px; --r-pill:999px;
+  --control-h:44px;        /* minimum touch target */
+
+  /* motion */
+  --dur-fast:150ms;
+  --dur:300ms;
+  --dur-slow:600ms;
+  --ease-out:cubic-bezier(.2,.8,.2,1);
+
+  /* glow */
+  --glow-holo:0 0 12px color-mix(in srgb,var(--holo) 55%,transparent);
+}
+
+/* =====================================================================
+   2. BASE
+   ===================================================================== */
 *{box-sizing:border-box;min-width:0}
-body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 0%,#0b1a2c 0%,var(--bg) 60%);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+body{
+  margin:0;min-height:100vh;min-height:100dvh;
+  background:
+    radial-gradient(ellipse at 50% 0%,var(--bg-glow) 0%,transparent 60%),
+    /* faint lab grid */
+    linear-gradient(color-mix(in srgb,var(--line) 35%,transparent) 1px,transparent 1px) 0 0/48px 48px,
+    linear-gradient(90deg,color-mix(in srgb,var(--line) 35%,transparent) 1px,transparent 1px) 0 0/48px 48px,
+    var(--bg);
+  color:var(--ink);font:var(--text-md)/1.55 var(--font-body);overflow-x:clip;
+}
 button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--holo);outline-offset:2px}
-
-/* ---------- top bar ---------- */
-header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between;padding:24px max(5vw,16px) 8px;max-width:1100px;margin:0 auto}
-h1{font:600 clamp(28px,4vw,40px)/1.05 "Chakra Petch",sans-serif;margin:0}
-.count{color:var(--dim);font-size:15px;margin:4px 0 0}
+[hidden]{display:none!important}
 .num{font-variant-numeric:tabular-nums}   /* every digit the same width: no wobble while counting */
-.tools{display:flex;flex-wrap:wrap;gap:8px}
-.btn{min-height:44px;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:#0d1724;font-weight:500}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* =====================================================================
+   3. CURSOR SPOTLIGHT (Phase 3): a soft cyan glow behind the content.
+   spotlight.js sets --x / --y. Hidden on touch screens.
+   ===================================================================== */
+.spotlight{
+  position:fixed;inset:0;z-index:0;pointer-events:none;opacity:0;
+  background:radial-gradient(520px circle at var(--x,50%) var(--y,50%),
+    color-mix(in srgb,var(--holo) 11%,transparent),transparent 65%);
+  transition:opacity var(--dur) ease;   /* a fade, not motion: kept for everyone */
+}
+.spotlight.on{opacity:1}
+@media (hover:none),(pointer:coarse){.spotlight{display:none}}
+header,main{position:relative;z-index:1}   /* content sits above the glow */
+
+/* =====================================================================
+   4. COMPONENTS
+   ===================================================================== */
+
+/* ---- Button: default / primary / ghost / danger / icon ---- */
+.btn{
+  min-height:var(--control-h);padding:10px var(--sp-4);border-radius:var(--r-md);
+  border:1px solid var(--line);background:var(--surface-2);font-weight:500;
+  display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-2);
+  transition:border-color var(--dur-fast),background-color var(--dur-fast),color var(--dur-fast);
+}
 .btn:hover{border-color:var(--holo)}
-.btn.primary{background:var(--holo);border-color:var(--holo);color:#03121c;font-weight:600}
-.btn.danger{border-color:#ff6b81;color:#ff6b81;background:transparent}
+.btn.primary{background:var(--holo);border-color:var(--holo);color:var(--on-holo);font-weight:600}
+.btn.primary:hover{box-shadow:var(--glow-holo)}
+.btn.ghost{background:transparent}
+.btn.danger{border-color:var(--danger);color:var(--danger);background:transparent}
+.btn.danger:hover{background:var(--danger-bg)}
+.btn.icon{width:var(--control-h);padding:0}
+.btn svg{width:20px;height:20px;flex:none}
+.btn.icon[aria-pressed=true]{color:var(--dim)}
 
-/* ---------- slides (a native horizontal scroller) ---------- */
-.deck{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:20px 0;max-width:1100px;margin:0 auto;scrollbar-width:none}
-.deck::-webkit-scrollbar{display:none}
-.slide{flex:0 0 100%;scroll-snap-align:start;min-width:0;padding:0 max(5vw,16px)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:clamp(20px,4vw,40px);min-height:460px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);position:relative;overflow:hidden}
-.card::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:var(--s)}
-.status{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:500;color:var(--s);border:1px solid var(--s);border-radius:99px;padding:4px 12px}
-.status::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--s)}
-.card h2{font:600 clamp(28px,3.6vw,44px)/1.05 "Chakra Petch",sans-serif;margin:16px 0 12px;text-wrap:balance}
-.desc{color:#c3d4e6;margin:0 0 20px;white-space:pre-wrap}
-.meta{color:var(--dim);font-size:14px}
-.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+/* ---- Segmented toggle (Slides | Balls) ---- */
+.seg{display:inline-flex;padding:3px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface-inset)}
+.seg button{
+  min-height:36px;padding:6px 14px;border:0;border-radius:var(--r-sm);background:transparent;
+  color:var(--dim);font-weight:500;transition:background-color var(--dur-fast),color var(--dur-fast);
+}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--surface-2);color:var(--holo);box-shadow:inset 0 0 0 1px var(--line-strong)}
 
-.ideas h3{font:600 18px "Chakra Petch",sans-serif;margin:0 0 4px;display:flex;justify-content:space-between}
-.ideas h3 span{color:var(--dim);font:500 14px Inter,sans-serif}
-.progress{height:6px;border-radius:99px;background:#16243a;margin:8px 0 14px}
-.progress i{display:block;height:100%;border-radius:inherit;background:var(--s);transition:width .5s cubic-bezier(.2,.8,.2,1)}
-.ideas ul{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:300px;overflow-y:auto}
-.ideas li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:#0d1724}
-/* Strike line = a 2px-tall background "paint stroke" on the text.
-   Not done: 0% wide. Done: 100% wide. The transition draws it left -> right
-   (and retracts it right -> left when unticked). */
+/* ---- Status pill ---- */
+.status{display:inline-flex;align-items:center;gap:var(--sp-2);font-size:var(--text-sm);font-weight:500;color:var(--s);border:1px solid var(--s);border-radius:var(--r-pill);padding:var(--sp-1) var(--sp-3)}
+.status::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--s);box-shadow:0 0 8px var(--s)}
 
-@property --stroke {          /* "--stroke is a COLOUR, please animate it" */
-  syntax: "<color>";
-  inherits: false;
-  initial-value: #4fd6ff;
+/* ---- Progress bar ---- */
+.progress{height:6px;border-radius:var(--r-pill);background:var(--track);margin:var(--sp-2) 0 14px}
+.progress i{
+  display:block;height:100%;border-radius:inherit;background:var(--s);
+  @media (prefers-reduced-motion:no-preference){transition:width .5s var(--ease-out)}
 }
 
-.ideas .txt{
-  --stroke: var(--holo);                                    /* not done: cyan */
-  background: linear-gradient(var(--stroke), var(--stroke)) no-repeat 0 55%/0% 2px;
-  transition: background-size .35s ease-out, color .35s, --stroke .2s;
-}
-.ideas li.done .txt{
-  --stroke: var(--s);                                           /* blank 1: the status colour */
-  background-size: 100% 2px;
-  color: var(--dim);                                              /* blank 2: from step 1 */
-  transition: background-size .35s ease-out, color .35s, --stroke .4s .35s;  /* blank 3 */
-}
-
-/* Used by animateToggle for one instant: jump without animating */
-.no-anim,.no-anim *{transition:none!important}
-
-/* Checkbox pop: 1 -> 1.25 -> 1 */
-@keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.25)}100%{transform:scale(1)}}
-.ideas input.pop{animation:pop .3s ease-out}
-
-/* Progress bar glow: a soft light that fades out */
-@keyframes glow{0%{box-shadow:0 0 0 transparent}30%{box-shadow:0 0 14px var(--s)}100%{box-shadow:0 0 0 transparent}}
-.progress i.glow{animation:glow .8s ease-out}
-.ideas input[type=checkbox]{width:20px;height:20px;accent-color:var(--holo)}
-.x{width:36px;height:36px;border-radius:8px;border:0;background:transparent;color:var(--dim);font-size:20px}
-.x:hover{color:#ff6b81;background:#1a1620}
-.add-idea{display:flex;gap:8px;margin-top:12px}
-.add-idea input{flex:1;min-height:44px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#060c14;font-size:16px}
-.no-ideas{color:var(--dim);font-size:15px;padding:8px 0}
-
-/* ---------- navigation under the slides ---------- */
-.nav{display:flex;align-items:center;justify-content:center;gap:16px;padding:4px 16px 32px}
-.arrow{width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:#0d1724;font-size:20px}
-.arrow:disabled{opacity:.35;cursor:default}
-.dots{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:60vw}
-.dot{width:12px;height:12px;border-radius:50%;border:0;padding:0;background:#22344c}
-.dot[aria-current=true]{background:var(--holo);box-shadow:0 0 10px var(--holo)}
-
-.empty{text-align:center;padding:80px 20px;color:var(--dim)}
-
-/* ---------- dialog (pop-up form) ---------- */
-dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:24px;width:min(520px,92vw)}
-dialog::backdrop{background:#000a}
-dialog h2{font:600 24px "Chakra Petch",sans-serif;margin:0 0 16px}
-label{display:block;font-size:14px;color:var(--dim);margin:12px 0 6px}
-dialog input,dialog textarea,dialog select{width:100%;min-height:44px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#060c14;font-size:16px}
-dialog textarea{min-height:110px;resize:vertical}
-.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:20px}
-.row .left{margin-right:auto}
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0d1724;border:1px solid var(--holo);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .25s;pointer-events:none}
+/* ---- Toast ---- */
+.toast{position:fixed;z-index:10;left:50%;bottom:var(--sp-6);transform:translateX(-50%);background:var(--surface-2);border:1px solid var(--holo);padding:10px var(--sp-4);border-radius:var(--r-md);opacity:0;transition:opacity var(--dur) ease;pointer-events:none;box-shadow:var(--glow-holo)}
 .toast.on{opacity:1}
 
-@media(max-width:700px){
+/* =====================================================================
+   5. TOP BAR
+   ===================================================================== */
+.topbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--sp-4);justify-content:space-between;padding:var(--sp-6) var(--gutter) var(--sp-2);max-width:var(--page-max);margin:0 auto}
+.eyebrow{margin:0 0 var(--sp-1);font:500 var(--text-xs)/1 var(--font-display);letter-spacing:.14em;text-transform:uppercase;color:var(--holo)}
+h1{font:600 clamp(28px,4vw,40px)/1.05 var(--font-display);margin:0}
+.count{color:var(--dim);font-size:15px;margin:var(--sp-1) 0 0}
+.tools{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}
+
+/* =====================================================================
+   6. SLIDES VIEW
+   ===================================================================== */
+.viewbar{max-width:var(--page-max);margin:0 auto;padding:var(--sp-2) var(--gutter) 0;min-height:var(--sp-2)}
+
+/* the deck is a native horizontal scroller: swipe, trackpad and keyboard all work */
+.deck{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding:var(--sp-5) 0;max-width:var(--page-max);margin:0 auto;scrollbar-width:none}
+.deck::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;scroll-snap-align:start;min-width:0;padding:0 var(--gutter)}
+
+.card{
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r-xl);
+  padding:clamp(20px,4vw,40px);min-height:460px;
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);
+  position:relative;overflow:hidden;
+}
+/* status colour bar on top, with a soft glow */
+.card::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:var(--s);box-shadow:0 0 18px var(--s)}
+/* hologram scan lines, very faint */
+.card::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(0deg,color-mix(in srgb,var(--holo) 4%,transparent) 0 1px,transparent 1px 4px)}
+.card h2{font:600 clamp(28px,3.6vw,44px)/1.05 var(--font-display);margin:var(--sp-4) 0 var(--sp-3);text-wrap:balance}
+.card h2:focus{outline:none}
+.desc{color:var(--ink-2);margin:0 0 var(--sp-5);white-space:pre-wrap}
+.meta{color:var(--dim);font-size:var(--text-sm)}
+.actions{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-5)}
+
+/* Depth transition (Phase 4): a scroll-driven animation. The card's position in the
+   deck IS the timeline: entering = small + faded + turned, centred = full size,
+   leaving = small + faded again. Arrows, dots, keys and swipe all just scroll,
+   so they all get the same effect for free. Decorative: browsers without support
+   simply show flat slides (no fallback needed). */
+@keyframes depth{
+  0%  {opacity:.15;scale:.86;rotate:y -9deg}
+  50% {opacity:1;  scale:1;  rotate:y 0deg}
+  100%{opacity:.15;scale:.86;rotate:y 9deg}
+}
+.slide>.card{
+  @media (prefers-reduced-motion:no-preference){
+    @supports ((animation-timeline:view()) and (animation-range:entry)){
+      animation:depth auto linear both;
+      animation-timeline:view(inline);   /* after the shorthand, or the shorthand resets it */
+    }
+  }
+}
+.slide{perspective:1400px}
+
+/* arriving from the Balls view: the slide comes forward from slightly behind */
+@keyframes arrive{from{opacity:0;scale:.9;translate:0 12px}to{opacity:1;scale:1;translate:0 0}}
+.slide.arrive{
+  @media (prefers-reduced-motion:no-preference){animation:arrive 480ms var(--ease-out) both}
+}
+
+/* ---- ideas list ---- */
+.ideas h3{font:600 var(--text-lg) var(--font-display);margin:0 0 var(--sp-1);display:flex;justify-content:space-between}
+.ideas h3 span{color:var(--dim);font:500 var(--text-sm) var(--font-body)}
+.ideas ul{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:300px;overflow-y:auto}
+.ideas li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:var(--sp-2) 10px;border-radius:var(--r-md);background:var(--surface-2)}
+.ideas input[type=checkbox]{width:20px;height:20px;accent-color:var(--holo)}
+
+/* Strike line = a 2px-tall background "paint stroke" on the text (Phase 1).
+   Not done: 0% wide. Done: 100% wide. It draws in cyan, then fades to the status colour. */
+@property --stroke{syntax:"<color>";inherits:false;initial-value:#4fd6ff}
+.ideas .txt{
+  --stroke:var(--holo);
+  background:linear-gradient(var(--stroke),var(--stroke)) no-repeat 0 55%/0% 2px;
+  transition:color .35s;   /* colour fade: not motion, kept for everyone */
+  @media (prefers-reduced-motion:no-preference){transition:background-size .35s ease-out,color .35s,--stroke .2s}
+}
+.ideas li.done .txt{
+  --stroke:var(--s);
+  background-size:100% 2px;
+  color:var(--dim);
+  @media (prefers-reduced-motion:no-preference){transition:background-size .35s ease-out,color .35s,--stroke .4s .35s}
+}
+
+/* used by animateToggle for one instant: jump without animating */
+.no-anim,.no-anim *{transition:none!important}
+
+/* checkbox pop 1 -> 1.25 -> 1, and a soft glow on the bar */
+@keyframes pop{0%{scale:1}40%{scale:1.25}100%{scale:1}}
+@keyframes glow{0%{box-shadow:0 0 0 transparent}30%{box-shadow:0 0 14px var(--s)}100%{box-shadow:0 0 0 transparent}}
+@media (prefers-reduced-motion:no-preference){
+  .ideas input.pop{animation:pop .3s ease-out}
+  .progress i.glow{animation:glow .8s ease-out}
+}
+
+.x{width:36px;height:36px;border-radius:var(--r-sm);border:0;background:transparent;color:var(--dim);font-size:20px}
+.x:hover{color:var(--danger);background:var(--danger-bg)}
+.add-idea{display:flex;gap:var(--sp-2);margin-top:var(--sp-3)}
+.add-idea input{flex:1;min-height:var(--control-h);padding:10px var(--sp-3);border-radius:var(--r-md);border:1px solid var(--line);background:var(--surface-inset);font-size:var(--text-md)}
+.no-ideas{color:var(--dim);font-size:15px;padding:var(--sp-2) 0}
+
+/* ---- navigation under the slides ---- */
+.nav{display:flex;align-items:center;justify-content:center;gap:var(--sp-4);padding:var(--sp-1) var(--sp-4) var(--sp-8)}
+.arrow{width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:var(--surface-2);font-size:20px;transition:border-color var(--dur-fast)}
+.arrow:hover:not(:disabled){border-color:var(--holo)}
+.arrow:disabled{opacity:.35;cursor:default}
+.dots{display:flex;flex-wrap:wrap;gap:var(--sp-2);justify-content:center;max-width:60vw}
+.dot{width:12px;height:12px;border-radius:50%;border:0;padding:0;background:var(--dot);transition:background-color var(--dur-fast),box-shadow var(--dur-fast)}
+.dot[aria-current=true]{background:var(--holo);box-shadow:var(--glow-holo)}
+.empty{text-align:center;padding:80px var(--sp-5);color:var(--dim)}
+
+/* =====================================================================
+   7. BALLS VIEW (Phase 6)
+   ===================================================================== */
+.balls{max-width:var(--page-max);margin:0 auto;padding:var(--sp-4) var(--gutter) var(--sp-8)}
+.stage{
+  position:relative;height:clamp(380px,64vh,720px);border:1px solid var(--line);border-radius:var(--r-xl);overflow:hidden;
+  background:radial-gradient(ellipse at 50% 60%,color-mix(in srgb,var(--holo) 7%,transparent),transparent 70%),
+             color-mix(in srgb,var(--surface) 70%,transparent);
+}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+.stage canvas:active{cursor:grabbing}
+.stage canvas.pointing{cursor:pointer}
+.stage-hint{position:absolute;inset:var(--sp-3) var(--sp-4) auto;margin:0;text-align:center;font-size:var(--text-xs);color:var(--dim);pointer-events:none;z-index:1}
+.hint-touch{display:none}
+@media (pointer:coarse){.hint-fine{display:none}.hint-touch{display:inline}}
+.stage-msg{position:absolute;inset:0;display:grid;place-items:center;padding:var(--sp-6);text-align:center;color:var(--holo);font:500 15px var(--font-display);letter-spacing:.02em}
+
+/* floating name tag above the hovered ball */
+.ball-tag{
+  position:absolute;left:0;top:0;pointer-events:none;transform:translate(-50%,-130%);
+  font:600 15px var(--font-display);padding:6px var(--sp-3);border-radius:var(--r-sm);
+  background:color-mix(in srgb,var(--bg) 85%,transparent);border:1px solid var(--c);color:var(--c);
+  white-space:nowrap;opacity:0;transition:opacity .2s ease;box-shadow:0 0 14px color-mix(in srgb,var(--c) 35%,transparent);
+}
+.ball-tag small{font:500 var(--text-xs) var(--font-body);color:var(--dim);margin-left:var(--sp-2)}
+.ball-tag.on{opacity:1}
+
+/* legend + the keyboard/phone-friendly list of projects */
+.legend{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);margin:var(--sp-4) 0 var(--sp-3);padding:0;list-style:none;font-size:var(--text-xs);color:var(--dim)}
+.legend li{display:flex;align-items:center;gap:6px}
+.legend i{width:9px;height:9px;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c)}
+.chips{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin:0;padding:0;list-style:none}
+.chip{
+  min-height:var(--control-h);display:flex;align-items:center;gap:var(--sp-2);
+  padding:var(--sp-2) 14px;border-radius:var(--r-pill);border:1px solid var(--line);background:transparent;font-size:var(--text-sm);font-weight:500;
+  transition:border-color var(--dur-fast),background-color var(--dur-fast);
+}
+.chip i{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none}
+.chip small{color:var(--dim);font-size:var(--text-xs);font-variant-numeric:tabular-nums}
+.chip:hover,.chip:focus-visible{border-color:var(--c);background:color-mix(in srgb,var(--c) 12%,transparent)}
+
+/* =====================================================================
+   8. DIALOGS (pop-up forms)
+   ===================================================================== */
+dialog{border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);color:var(--ink);padding:var(--sp-6);width:min(520px,92vw);box-shadow:0 20px 60px #000c}
+dialog::backdrop{background:#000a}
+dialog h2{font:600 24px var(--font-display);margin:0 0 var(--sp-4)}
+label{display:block;font-size:var(--text-sm);color:var(--dim);margin:var(--sp-3) 0 6px}
+dialog input,dialog textarea,dialog select{width:100%;min-height:var(--control-h);padding:10px var(--sp-3);border-radius:var(--r-md);border:1px solid var(--line);background:var(--surface-inset);font-size:var(--text-md)}
+dialog textarea{min-height:110px;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:var(--sp-2);justify-content:flex-end;margin-top:var(--sp-5)}
+.row .left{margin-right:auto}
+
+/* =====================================================================
+   9. VIEW SWITCH (Slides <-> Balls) uses a short View Transition cross-fade.
+   ===================================================================== */
+::view-transition-old(root),::view-transition-new(root){animation-duration:.28s}
+@media (prefers-reduced-motion:reduce){
+  ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}
+}
+
+/* =====================================================================
+   10. SMALL SCREENS
+   ===================================================================== */
+@media (max-width:700px){
+  .topbar{align-items:flex-start}
   .card{grid-template-columns:1fr;min-height:0}
   .ideas ul{max-height:none}
-}
-@media(prefers-reduced-motion:reduce){
-  .deck{scroll-behavior:auto}
-  .progress i,.ideas .txt, .ideas li.done .txt{transition:none}
-  .ideas input.pop,.progress i.glow{animation:none}
+  .tools .btn.ghost .label{display:none}   /* backup/restore become icon-sized on phones */
+  .stage{height:56vh}
 }

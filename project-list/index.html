@@ -3,31 +3,82 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#04070c">
 <title>Project List</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
+<!-- Three.js for the Balls view (same version and setup as skill-brain). Only downloaded when Balls opens. -->
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}
+</script>
 </head>
 <body>
-<header>
+<div class="spotlight" id="spotlight" aria-hidden="true"></div>
+
+<header class="topbar">
   <div>
+    <p class="eyebrow">Caio's Lab · Mission board</p>
     <h1>Project List</h1>
     <p class="count" id="count"></p>
   </div>
   <div class="tools">
-    <button class="btn" id="backupBtn">Copy backup</button>
-    <button class="btn" id="restoreBtn">Restore</button>
-    <button class="btn primary" id="addBtn">+ Add project</button>
+    <div class="seg" role="group" aria-label="View">
+      <button type="button" id="viewSlides" aria-pressed="true">Slides</button>
+      <button type="button" id="viewBalls" aria-pressed="false">Balls</button>
+    </div>
+    <button type="button" class="btn icon ghost" id="muteBtn" aria-pressed="false" aria-label="Mute sounds" title="Mute sounds">
+      <svg id="iconSound" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+      <svg id="iconMuted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/></svg>
+    </button>
+    <button type="button" class="btn ghost" id="backupBtn" title="Copy backup">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>
+      <span class="label">Copy backup</span>
+    </button>
+    <button type="button" class="btn ghost" id="restoreBtn" title="Restore">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+      <span class="label">Restore</span>
+    </button>
+    <button type="button" class="btn primary" id="addBtn">+ Add project</button>
   </div>
 </header>
 
-<main class="deck" id="deck" aria-label="Projects"></main>
+<main>
+  <!-- ===== Slides view: one slide per project ===== -->
+  <section id="slidesView" aria-label="Slides view">
+    <div class="viewbar">
+      <button type="button" class="btn ghost" id="backToBalls" hidden>← Back to balls</button>
+    </div>
+    <div class="deck" id="deck" role="region" aria-label="Projects"></div>
+    <nav class="nav" aria-label="Slide navigation">
+      <button type="button" class="arrow" id="prev" aria-label="Previous project">←</button>
+      <div class="dots" id="dots"></div>
+      <button type="button" class="arrow" id="next" aria-label="Next project">→</button>
+    </nav>
+  </section>
 
-<nav class="nav" aria-label="Slide navigation">
-  <button class="arrow" id="prev" aria-label="Previous project">←</button>
-  <div class="dots" id="dots"></div>
-  <button class="arrow" id="next" aria-label="Next project">→</button>
-</nav>
+  <!-- ===== Balls view: one glowing 3D ball per project ===== -->
+  <section id="ballsView" class="balls" aria-label="Balls view" hidden>
+    <div class="stage" id="stage">
+      <p class="stage-hint" id="stageHint"><span class="hint-fine">Drag to rotate · Scroll to zoom · Click a ball to open it</span><span class="hint-touch">Drag to rotate · Pinch to zoom · Tap a ball</span></p>
+      <div class="ball-tag" id="ballTag" aria-hidden="true"></div>
+      <div class="stage-msg" id="stageMsg">Starting hologram…</div>
+    </div>
+    <ul class="legend" aria-label="Legend">
+      <li style="--c:var(--idea)"><i></i>Idea</li>
+      <li style="--c:var(--doing)"><i></i>In progress</li>
+      <li style="--c:var(--done)"><i></i>Done</li>
+      <li style="--c:var(--paused)"><i></i>Paused</li>
+      <li>Bigger ball = more ideas · moons = ideas (bright = done)</li>
+    </ul>
+    <!-- the same projects as buttons: works with keyboard, screen readers and phones -->
+    <ul class="chips" id="chips" aria-label="Projects"></ul>
+  </section>
+</main>
 
 <!-- Pop-up form for adding or editing a project -->
 <dialog id="projectDialog">
@@ -52,13 +103,13 @@
   </form>
 </dialog>
 
-<!-- Pop-up for "are you sure?" (the browser's confirm() is blocked here, so we build our own) -->
+<!-- Pop-up for "are you sure?" (the browser's confirm() is blocked in some hosts, so we build our own) -->
 <dialog id="confirmDialog">
   <h2>Delete this project?</h2>
   <p class="meta" id="confirmText"></p>
   <div class="row">
-    <button class="btn" id="confirmNo">Keep it</button>
-    <button class="btn danger" id="confirmYes">Delete</button>
+    <button type="button" class="btn" id="confirmNo">Keep it</button>
+    <button type="button" class="btn danger" id="confirmYes">Delete</button>
   </div>
 </dialog>
 

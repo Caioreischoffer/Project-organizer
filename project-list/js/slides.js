@@ -4,6 +4,9 @@ import { state, save, STATUS, newId } from "./data.js";
 import { $, el } from "./dom.js";
 import { EMPTY_IDEAS_TEXT } from "./texts.js";
 import { countUp } from "./countup.js";
+import { blip } from "./sound.js";
+
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // main.js gives us this function, so the Edit button can open the form
 // without slides.js importing main.js (that would be a circular import).
@@ -18,7 +21,7 @@ function slideFor(p) {
   // left side: name, status, description, buttons
   const info = el("div", {},
     el("span", { className: "status" }, st.label),
-    el("h2", {}, p.title),
+    el("h2", { tabIndex: -1 }, p.title),   // tabIndex -1: focus can be moved here from the Balls view
     el("p", { className: "desc" }, p.description || "No description yet."),
     el("p", { className: "meta" }, "Created " + p.created),
     el("div", { className: "actions" },
@@ -33,6 +36,7 @@ function slideFor(p) {
         idea.done = box.checked;                         // 1. change the data
         update();                                        // 2. save + redraw (same as before)
         animateToggle(p.id, idea.id, idea.done, pct);    // 3. animate the NEW row (pct = % before the tick)
+        blip(idea.done ? "tick" : "untick");             // 4. a little sound
       } });
     const row = el("li", { className: idea.done ? "done" : "" },
       box,
@@ -97,7 +101,7 @@ export function render() {
   const active = projects.filter((p) => p.status === "doing").length;
   const projectsNum = el("span", { className: "num" });
   const activeNum = el("span", { className: "num" });
- $("count").replaceChildren(projectsNum, projects === 1 ?  " project · " : " projects · ", activeNum, " in progress");
+  $("count").replaceChildren(projectsNum, projects.length === 1 ? " project · " : " projects · ", activeNum, " in progress");
   countUp(projectsNum, "projects", projects.length);
   countUp(activeNum, "active", active);
   goTo(state.current, false);
@@ -109,6 +113,8 @@ export function update() {
   const keep = state.current;
   render();
   goTo(keep, false);
+  // tell other views (Balls) that the data changed, without slides.js knowing about them
+  document.dispatchEvent(new Event("projects-changed"));
 }
 
 // ============ Tick animation ============
@@ -157,7 +163,31 @@ export function goTo(i, smooth = true) {
   state.current = Math.max(0, Math.min(i, state.projects.length - 1));
   const deck = $("deck");
   // every slide is exactly as wide as the deck, so slide N starts at N × width
-  deck.scrollTo({ left: state.current * deck.clientWidth, behavior: smooth ? "smooth" : "instant" });
+  // (smooth scrolling is motion too, so reduced motion jumps instead)
+  const behavior = smooth && !reducedMotion() ? "smooth" : "instant";
+  deck.scrollTo({ left: state.current * deck.clientWidth, behavior });
+  markNav();
+}
+
+// Called by the Balls view: show this project's slide, let it "arrive", move focus to its title.
+export function openSlide(projectId) {
+  const i = state.projects.findIndex((p) => p.id === projectId);
+  if (i < 0) return;
+  goTo(i, false);
+  const slide = document.querySelector(`[data-id="${CSS.escape(projectId)}"]`);
+  if (!slide) return;
+  slide.classList.remove("arrive");
+  void slide.offsetWidth;                 // restart the animation if it ran before (same trick as Phase 1)
+  slide.classList.add("arrive");
+  slide.querySelector("h2")?.focus({ preventScroll: true });
+}
+
+// Which slide is in view? Used after a swipe or a scroll by hand.
+function syncFromScroll() {
+  const deck = $("deck");
+  if (!deck.clientWidth) return;          // view hidden (Balls is showing): its scroll means nothing
+  const i = Math.round(deck.scrollLeft / deck.clientWidth);
+  state.current = Math.max(0, Math.min(i, state.projects.length - 1));
   markNav();
 }
 
@@ -176,22 +206,25 @@ export function initSlides(options) {
 
   document.addEventListener("keydown", (e) => {
     if (e.target.closest("input, textarea, select, dialog")) return;   // don't steal typing
+    if ($("slidesView").hidden || document.querySelector("dialog[open]")) return;
     if (e.key === "ArrowRight") goTo(state.current + 1);
     if (e.key === "ArrowLeft") goTo(state.current - 1);
   });
 
-  // when you swipe or scroll by hand, work out which slide is in view
-  let scrollTimer;
-  $("deck").addEventListener("scroll", () => {
-    clearTimeout(scrollTimer);
-    scrollTimer = setTimeout(() => {
-      const deck = $("deck");
-      const i = Math.round(deck.scrollLeft / (deck.clientWidth || 1));
-      state.current = Math.max(0, Math.min(i, state.projects.length - 1));
-      markNav();
-    }, 80);
-  });
+  // When you swipe or scroll by hand, work out which slide is in view.
+  // Modern browsers fire "scrollsnapchange" once the deck settles on a slide.
+  // Others (Firefox, Safari for now) get the old way: wait until scrolling pauses for 80 ms.
+  const deck = $("deck");
+  if ("onscrollsnapchange" in HTMLElement.prototype) {
+    deck.addEventListener("scrollsnapchange", syncFromScroll);
+  } else {
+    let scrollTimer;
+    deck.addEventListener("scroll", () => {
+      clearTimeout(scrollTimer);
+      scrollTimer = setTimeout(syncFromScroll, 80);
+    });
+  }
 
-  // if the window changes size, line the current slide up again
-  new ResizeObserver(() => goTo(state.current, false)).observe($("deck"));
+  // if the window changes size (or the view is shown again), line the current slide up again
+  new ResizeObserver(() => { if (deck.clientWidth) goTo(state.current, false); }).observe(deck);
 }

@@ -1,7 +1,7 @@
 # Caio's Lab — Project Context
 
 > Read this first. It holds everything decided so far about **Project List** and **Personal Skill Tracker (Skill Brain)**, so any AI assistant (or future me) can continue in VS Code without the original chat.
-> Last updated: 2026-11-26
+> Last updated: 2026-12-11 (Project List phases 0–7 finished)
 
 ---
 
@@ -23,16 +23,38 @@
 ```
 caio-lab/
 ├── Context.md              ← this file
+├── PROMPT.md               ← the phased plan for improving Project List (Phases 0–7, see §3)
+├── .gitignore              ← .DS_Store, node_modules/, .vscode/
 ├── project-list/
-│   └── index.html          ← Project List app (HTML + CSS + vanilla JS in one file)
+│   ├── index.html          ← HTML: top bar, Slides view, Balls view, dialogs + Three.js import map
+│   ├── styles.css          ← design tokens (§3 "Design system") + all components
+│   └── js/                 ← ES modules (see §3 code map)
+│       ├── main.js         ← starting point: form, delete, backup/restore, mute, hover blips, starts everything
+│       ├── data.js         ← data only: STARTER, STATUS, load/save, shared `state`, newId, today
+│       ├── dom.js          ← page helpers: $, el, toast
+│       ├── slides.js       ← Slides view: draw, update(), navigation, tick animation, openSlide()
+│       ├── views.js        ← switches Slides ⇄ Balls, project buttons (chips), lazy-loads balls.js
+│       ├── balls.js        ← Balls view: Three.js scene (only downloaded when Balls opens)
+│       ├── spotlight.js    ← cursor glow
+│       ├── sound.js        ← Web Audio blips + mute
+│       ├── countup.js      ← animated numbers (count-up)
+│       └── texts.js        ← UI text constants (my exercise)
 └── skill-brain/
     ├── index.html          ← Skill Brain viewer (Three.js)
     ├── brain.json          ← the 3D brain model (glTF stored as JSON, ~8 MB)
     └── make_brain.py       ← Blender Python script that generates the brain model
 ```
 
+### Git / GitHub
+- Repo: **github.com/Caioreischoffer/Project-organizer** (public), branch `main`.
+- Commit after each phase with a conventional message: `feat(...)`, `fix(...)`, `refactor(...)` (lowercase, no leading space).
+
 ### How to run
-- **Project List:** double-click `project-list/index.html`. That's all.
+- **Project List:** needs a local server now (ES modules are blocked on `file://`): VS Code **Live Server** → right-click `project-list/index.html` → "Open with Live Server". Double-clicking no longer works.
+  - Opens in the **Balls** view (my preferred view); the toggle remembers the last view. Balls needs internet the first time (Three.js comes from jsDelivr); offline it shows a message and the project buttons still work.
+  - Extra `localStorage` keys (separate from the project data): `caio-project-list-view` (slides/balls), `caio-project-list-muted` ("1"/"0").
+  - ⚠️ `localStorage` is per address: data saved under `file://` is not visible on Live Server (`http://127.0.0.1:5500`). To move it: open the old single-file version (`git show 93253c4:project-list/index.html > old.html`, double-click it) → Copy backup → Restore in the Live Server version.
+  - Tip: turn on VS Code **File → Auto Save** (unsaved files caused confusion several times).
 - **Skill Brain:** it loads `brain.json` with `fetch()`, which browsers **block on `file://`**. Run a local server:
   - VS Code extension **Live Server** → right-click `index.html` → "Open with Live Server", **or**
   - terminal: `npx serve skill-brain` (or `python -m http.server` inside `skill-brain/`).
@@ -41,7 +63,7 @@ caio-lab/
 
 ### Online versions (private to me, hosted on claude.ai)
 - Skill Brain: https://claude.ai/artifact/TPM6yWUuiaJTjZQPwBcmxZ
-- Project List: https://claude.ai/artifact/Kizysob26C8Hsitb7rL2F4
+- Project List: https://claude.ai/artifact/Kizysob26C8Hsitb7rL2F4 (⚠️ still the old single-file MVP, without Phases 0–7)
 
 ---
 
@@ -50,14 +72,44 @@ caio-lab/
 ### Idea
 A slide-style list where each slide is one project: name, short description, status, and **its own list of ideas**. Buttons to add projects and add ideas.
 
-### Status: ✅ MVP done (2026-11-26)
-Features working and tested:
+### Status: ✅ All phases of PROMPT.md done (2026-12-11)
+MVP done 2026-11-26, phases 0–2 by me with the assistant teaching, phases 3–7 finished by the assistant on 2026-12-11. Features working and tested:
 - One slide per project (horizontal scroll-snap carousel), ← → buttons, dots, arrow keys, swipe on phone.
 - Add / edit / delete project (pop-up `<dialog>` form; custom "are you sure?" pop-up).
 - Status: Idea / In progress / Done / Paused (colored pill + colored top bar).
 - Ideas per project: add (Enter or "+ Idea"), tick done, delete; "X of Y done" + progress bar.
 - Auto-save in `localStorage` (key: `caio-project-list`).
 - **Copy backup** (copies JSON) and **Restore** (paste JSON, validated before replacing).
+- **Animated checkboxes** (Phase 1): box pops (1 → 1.25 → 1), a line draws across the text (cyan while drawing, then fades to the status color), progress bar slides + glows. Unticking reverses it.
+- **Count-up numbers** (Phase 2): header counts and "X of Y done" count up (~600 ms, ease-out) on load and from the old value on every change.
+- **Cursor spotlight** (Phase 3): soft cyan glow follows the mouse (CSS variables, updated once per frame), hidden on touch screens.
+- **Depth transition** (Phase 4): cards shrink back, fade and turn slightly as they leave; the new one comes forward. Done with a CSS **scroll-driven animation** (`animation-timeline: view(inline)`), so arrows, dots, keys and swipe all get it. Older browsers show flat slides.
+- **Sound** (Phase 5): Web Audio blips (hover, tick two-note, untick, confirm, open), rate-limited, unlock on the first click; **mute button** saved.
+- **Balls view** (Phase 6): toggle **Slides | Balls**. One hologram ball per project (colour = status, size = ideas), floating/bobbing, slow auto-rotate, drag/zoom (OrbitControls). Hover → grows + glows + name tag + **idea moons** (done = bright). Click → camera flies in → that project's slide "arrives". **← Back to balls** (or Esc) flies back out. Keyboard/phone: project buttons under the stage do the same.
+- Header says "1 project" (singular) correctly (my Phase 2 exercise, finished).
+- All motion is off with `prefers-reduced-motion: reduce` (colour fades stay, as the motion guide recommends).
+
+### Design system (tokens in `styles.css` §1)
+- **Colour:** `--bg #04070c`, `--surface #0a111b` (cards), `--surface-2 #0d1724` (controls/rows), `--surface-inset #060c14` (inputs), `--track`, `--dot`, `--line #1a2a3d`, `--line-strong`; text `--ink #e6f2ff`, `--ink-2 #c3d4e6`, `--dim #8ba3bd`; accents `--holo #4fd6ff`, `--on-holo`, `--danger #ff6b81`; status `--idea #b98bff`, `--doing #ffe14d`, `--done #5ee38a`, `--paused #8ba3bd` (balls.js reads these too, one source of truth).
+- **Type:** `--font-display` Chakra Petch, `--font-body` Inter, sizes `--text-xs..lg`. **Space:** `--sp-1..8` (4px steps), `--gutter`. **Shape:** `--r-sm 8 / md 10 / lg 16 / xl 20 / pill`, `--control-h 44px`. **Motion:** `--dur-fast 150ms`, `--dur 300ms`, `--dur-slow 600ms`, `--ease-out`.
+- **Components:** button (default/primary/ghost/danger/icon), segmented toggle, status pill, progress bar, card (status bar + faint scan lines), idea row, nav dots/arrows, stage + ball tag, legend, chips, dialog, toast.
+- **Reduced motion rule:** motion is opted in with `@media (prefers-reduced-motion: no-preference)` nested inside the rule (no global "0.01ms" hack).
+
+### Phased plan (from PROMPT.md) and where we are
+Rules: vanilla JS (no React), Three.js 0.170 via import map for 3D, keep `localStorage` key + project shape, change data → save → render, `textContent` only, respect reduced motion, 60 fps with 30+ projects, don't touch `skill-brain/`. The assistant works in small steps, explains simply, asks 1–2 check questions + gives 1 exercise per phase, gives the commit message, and **stops after each phase for my "ok"**.
+
+| Phase | What | Status | Commit |
+|---|---|---|---|
+| 0 | Split into ES modules (`data`, `dom`, `slides`, `main`) + git init | ✅ done | `3fb2670` |
+| 1 | Satisfying checkboxes (pop, strike line, glowing bar) | ✅ done | `7d705ff` |
+| 2 | Count-up numbers | ✅ done | `70baee6` |
+| 3 | Cursor spotlight (cyan glow follows the mouse, rAF-throttled, hidden on touch) | ✅ done | (not committed yet) |
+| 4 | Depth transition between slides (old card shrinks back, new comes forward) | ✅ done | (not committed yet) |
+| 5 | Soft Web Audio blips + mute button (saved), rate-limited, start after first click | ✅ done | (not committed yet) |
+| 6 | **Balls view** (Three.js): toggle Slides / Balls, ball per project (color = status, size = ideas), bobbing, hover grow + glow + label + idea moons, click → camera flies in → slide opens, "← Back to balls", hologram style, no hover flicker | ✅ done | (not committed yet) |
+| 7 | Wrap up: test desktop/phone/reduced motion/mute, fix bugs, update this file | ✅ done | (not committed yet) |
+
+**Test results (2026-12-11):** 130 automated checks, 0 failures, 0 page errors: core features (31; 30 with reduced motion), new features (28 + 28 reduced), 40-project stress test (13; frame work ≈ 0.7 ms median, 0.9 ms p90 on a software GPU, budget 16.7 ms), phone width 390 px (no horizontal overflow). Not testable automatically: how the sounds *sound* and how the motion *feels* — check by ear/eye.
 
 ### Data model
 ```js
@@ -71,18 +123,21 @@ Features working and tested:
 }
 ```
 
-### Code map (`project-list/index.html`, script parts)
-| Part | What it does |
-|---|---|
-| 1 `STARTER` / `STATUS` | First projects (only used when nothing is saved) and status labels/colors |
-| 2 `load()` / `save()` | `localStorage` with `JSON.stringify` / `JSON.parse`, inside `try/catch` |
-| 3 helpers | `$()` get by id, `el()` create element, `newId()`, `today()`, `toast()` |
-| 4 `slideFor(p)` | Builds one slide (info side + ideas side) |
-| 5 `render()` / `update()` | **Core pattern: change data → save → redraw everything from data** |
-| 6 `goTo()` / `markNav()` | Slide navigation; slide N starts at `N × deck.clientWidth` |
-| 7 form | One form adds (when `editingId === null`) or edits |
-| 8 delete | Confirm dialog, then filter the project out |
-| 9 backup/restore | Clipboard copy + paste-to-restore |
+### Code map (`project-list/js/`)
+| File | What's inside | Notes |
+|---|---|---|
+| `data.js` | `STARTER`, `STATUS`, `load()`, `save()`, **`state`** `{ projects, current, editingId }`, `newId()`, `today()` | Other modules can't reassign an imported variable, so shared data lives in the `state` object (`state.projects = …` works) |
+| `dom.js` | `$()` get by id, `el()` create element, `toast()` | No data here |
+| `slides.js` | `slideFor(p)`, `render()`, **`update()`** (save + render), `goTo()`, `markNav()`, `animateToggle()`, `initSlides({ onEdit })` | Gets `openForm` as a **callback** from main.js (avoids a circular import) |
+| `countup.js` | `countUp(node, key, to)` | A `Map` remembers the last number shown per key (`"projects"`, `"done:p1"`…) because `render()` makes new elements |
+| `main.js` | Add/edit form, delete confirm, backup/restore, mute button, hover blips, then starts sound, spotlight, slides, views | Loaded by `<script type="module">` |
+| `views.js` | `setView("slides" \| "balls")`, chips, `openFromBall()`, Esc/back handling, `loadBalls()` (dynamic `import()`) | Listens for the `projects-changed` event that `update()` dispatches, so Balls refreshes without slides.js knowing about it |
+| `balls.js` | `init()`, `show(projects, { returnFrom, keepCamera })`, `hide()`, `highlight(id)`, `flyTo(id)` | Parts: settings, layout (Fibonacci spiral), hologram shader + halo, scene, build balls, hover, moons, camera flight, show/hide, loop, mouse/touch |
+| `spotlight.js` | `initSpotlight()` | Mouse only; one CSS update per frame |
+| `sound.js` | `initSound()`, `blip(name)`, `isMuted()`, `setMuted()` | Oscillator → gain envelope → master (low-pass) → speakers; per-sound minimum gap |
+| `texts.js` | `EMPTY_IDEAS_TEXT` | |
+
+**Core pattern:** change data → `update()` (save → redraw everything from data). Animations are added *on top* of the redraw without changing this.
 
 ### Current projects in the list
 1. **Personal Skill Tracker**: in progress.
@@ -90,8 +145,21 @@ Features working and tested:
 3. **Espaço Zen**: ideas: top menu that opens a side bar (Services, About us, Courses & products, Reviews, Location & contacts, FAQ); "Quero saber mais" button.
 4. **Reverse Engineering**: rebuild simplified clones of Spotify, Netflix and others **and** study their system design. Purpose: learning + building my own versions instead of paying for tools. (Note: clones play my own files or free/public-domain media; licensed content still needs the real services.)
 
+### Bugs we hit and lessons (Project List)
+1. **Animations didn't play after `render()`.** New elements appear already in their final state. Fix in `animateToggle()`: transitions off (`.no-anim`) → jump to the old state → force a reflow (`void row.offsetWidth`) → transitions on → new state.
+   - Two hidden "style flushes" broke it first: `box.focus()` and `goTo()` reading `deck.clientWidth`. The browser saw "new → old → new" and cancelled the animation.
+   - *Lesson: reading a size or moving focus makes the browser apply styles right then; when an animation "doesn't happen", look for an early flush.*
+2. **`requestAnimationFrame` pauses in background tabs.** Don't make the final state depend on it (that's why the tick uses a reflow, not rAF).
+3. **"-439 projects".** `countUp` mixed `performance.now()` with the rAF timestamp (different moments), giving a negative `t`. Fix: take `start` from the first frame + clamp `t` to 0..1. *Lesson: compare times from the same clock.*
+4. **CSS lessons from my exercises:** invalid CSS is silently dropped (DevTools shows it struck through); a normal CSS variable can't be animated unless registered with `@property`; **specificity** beats "further down wins" (`.ideas li.done .txt` beat the reduced-motion `.ideas .txt` rule); `if` can't go inside function arguments, so use a ternary `cond ? a : b`.
+5. **Testing:** headless Edge (no Node/Python on this PC) with a tiny PowerShell static server. With `--virtual-time-budget` the clock is simulated: almost no frames → no rAF, no smooth scrolling, **no scroll events**, View Transitions stall. Better: run in **real time** and hold the page's `load` event with an image from a second tiny server that answers after N seconds, so `--dump-dom` waits for the test. WebGL works headless with `--use-angle=swiftshader --enable-unsafe-swiftshader`. Headless windows can't be narrower than ~500 px, so test phone width with a 390 px iframe.
+6. **View Transition errors.** A second `startViewTransition()` skips the first and its `ready` promise rejects → "Uncaught (in promise)" in the console. Fix: `vt.ready.catch(() => {})` (the views still switch).
+7. **Balls hover flicker avoided by design.** Hitboxes are invisible spheres on layer 1 that stay at the ball's *home* position and never grow; they're sized `radius + float range`. (Same lesson as Skill Brain: output must not feed back into input.)
+8. **Hidden views have zero width.** The deck's scroll handler and ResizeObserver would compute "slide 0" while Balls is showing; both now ignore events when `deck.clientWidth === 0`.
+9. **Smooth scroll is motion too:** `goTo()` passes `behavior: "smooth"` explicitly, which ignores the CSS reduced-motion rule, so it now checks `prefers-reduced-motion` itself.
+
 ### Decided next direction
-- I prefer the **"little balls" view** over slides as the main way to browse projects (see §5 Roadmap).
+- I prefer the **"little balls" view** over slides as the main way to browse projects (Phase 6 above = Roadmap C, ✅ done; it's the default view).
 - No need to link Project List and Skill Brain for now.
 
 ### Practice exercises (for me)
@@ -171,11 +239,11 @@ type SkillNode = {
 |---|---|---|---|
 | A | **Skill Tracker editable** | I can add fields and milestones in the app, tick them, see % update up the tree, data saved in `localStorage` | ~1 week |
 | B | **Skill Brain "small balls"** | Click a lobe → camera flies in, rest fades → sub-fields orbit as glowing balls (size = field size, brightness = %) → click a ball to go deeper → "← back" button | ~1–2 weeks |
-| C | **Project List "small balls" view** | Projects as floating 3D balls (color = status), zoom with the mouse, click a ball → its slide opens. Slides stay as the detail view | ~1–2 weeks |
+| C | ✅ **Project List "small balls" view** (= Phase 6 of PROMPT.md, done 2026-12-11) | Projects as floating 3D balls (color = status), zoom with the mouse, click a ball → its slide opens. Slides stay as the detail view | done |
 | D | Animation polish | Ideas from §6 below, one at a time | ongoing |
 | E | Optional: move to **Next.js + TypeScript + React Three Fiber**; later **Supabase** if I want sync across devices | — | later |
 
-Order: **A before B** (the balls need real data). C can reuse B's ball code.
+Order: **A before B** (the balls need real data). C is done, so **B can reuse `project-list/js/balls.js`** (layout, hologram shader + halo, hover with fixed hitboxes, moons, camera flight). **Next up: A (Skill Tracker editable).**
 
 ---
 
@@ -183,13 +251,14 @@ Order: **A before B** (the balls need real data). C can reuse B's ball code.
 
 **Project List**
 - 3D card tilt following the mouse (parallax), with a glare moving across the card.
-- Slide transitions with depth (old slide shrinks and fades back, new one flies in).
-- Ticking an idea: checkbox "pop", text line draws across, progress bar fills with a glow.
+- ✅ Slide transitions with depth (old slide shrinks and fades back, new one flies in). *(Phase 4)*
+- ✅ Ticking an idea: checkbox "pop", text line draws across, progress bar fills with a glow. *(Phase 1)*
 - 100% of ideas done → small confetti or particle burst in the status color.
-- Counters that count up (`0 → 4 projects`) on load.
-- Cursor glow / spotlight following the mouse on the dark background.
+- ✅ Counters that count up (`0 → 4 projects`) on load. *(Phase 2)*
+- ✅ Cursor glow / spotlight following the mouse on the dark background. *(Phase 3)*
 - Keyboard shortcuts: `N` new project, `I` focus the idea box, `/` search.
-- **Balls view:** balls float gently (bobbing), hover = grow + glow + name label, ideas orbit their project as tiny moons, lines connect related projects, click = camera flies to the ball and the slide slides in.
+- ✅ **Balls view:** balls float gently (bobbing), hover = grow + glow + name label, ideas orbit their project as tiny moons, click = camera flies to the ball and the slide slides in. *(Phase 6)* Still open: lines connecting related projects (needs a "related" field in the data first).
+- ✅ Subtle sounds with a mute button. *(Phase 5)*
 
 **Skill Brain**
 - "Boot-up" intro: brain draws itself line by line (scan from bottom to top) on load.
@@ -206,5 +275,7 @@ Order: **A before B** (the balls need real data). C can reuse B's ball code.
 - Plain, well-named functions, **one job each**; numbered `PART` comments in big files.
 - Data first: change the data → save → re-render. Never edit the screen directly.
 - Put text on the page with `textContent` (not `innerHTML`) for anything that comes from data.
+- ES modules: one job per file; share data through the `state` object; pass functions as callbacks instead of importing in a circle.
+- Every animation needs a `prefers-reduced-motion: reduce` override (watch specificity!).
 - Commit to GitHub after each working feature (small commits with clear messages).
 - Test on desktop and phone width; check the browser console for errors.
