@@ -32,6 +32,10 @@ const nav = {
     refresh();
     focusRow(id);
   },
+  reveal(id) {                 // a sub-skill triangle on the brain was clicked: open its parent, select it
+    state.path = pathTo(id).slice(0, -1);
+    nav.select(id);
+  },
   back() {
     if (state.selected) state.selected = null;
     else state.path = state.path.slice(0, -1);
@@ -121,8 +125,9 @@ refresh();
 
 // The 3D brain loads separately: if WebGL or the network is missing, the panel still works.
 import("./scene.js")
-  .then((mod) => {
-    mod.init($("stage"), { onPickField: nav.openField, onOpen: nav.open, onSelect: nav.select });
+  .then(async (mod) => {
+    // init loads brain.glb (Caio's Blender model) first, so wait for it
+    await mod.init($("stage"), { onPickField: nav.openField, onOpen: nav.open, onSelect: nav.select, onReveal: nav.reveal });
     scene = mod;
     $("stageMsg").hidden = true;
   })

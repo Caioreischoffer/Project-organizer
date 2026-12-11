@@ -1,7 +1,7 @@
 # Caio's Lab — Project Context
 
 > Read this first. It holds everything decided so far about **Project List** and **Personal Skill Tracker (Skill Brain)**, so any AI assistant (or future me) can continue in VS Code without the original chat.
-> Last updated: 2026-12-11 (Constellation finished; **Skill Brain rebuilt**: code-generated hologram brain, editable fields, constellations of topics, starter roadmap)
+> Last updated: 2026-12-11 (Constellation finished; **Skill Brain rebuilt**: particle brain of glowing triangles (one per sub-skill) on my Blender shape, editable fields, constellations of topics, starter roadmap)
 
 ---
 
@@ -48,10 +48,12 @@ caio-lab/
     │   ├── data.js         ← the skill tree: load/save, % roll-up, find/pathTo, add/rename/remove/setLevel/addField
     │   ├── roadmap.js      ← the STARTER roadmap (5 fields, hard + soft skills, my progress pre-marked)
     │   ├── panel.js        ← the side panel (breadcrumb, %, topics, level switch, add/rename/delete)
-    │   ├── scene.js        ← Three.js: hologram brain, field regions, constellations of topic stars, labels
-    │   ├── brain-model.js  ← builds the brain shape in code (noise folds, cerebellum, brainstem, region anchors)
+    │   ├── scene.js        ← Three.js: particle brain (triangles), sub-skill triangles, constellations of topic stars, labels
+    │   ├── brain-model.js  ← region anchors + the BACKUP brain built in code (used only if brain.glb can't load)
     │   ├── menu.js         ← ⋯ menu (copied from Constellation)
     │   └── dom.js          ← $, el, toast, reducedMotion
+    ├── 3D Brain Hologram.blend ← MY Blender model (the source of the brain's shape)
+    ├── brain.glb           ← the brain the app loads (3.2 MB), exported from the .blend (4 meshes + Sulci colour)
     ├── brain.json          ← OLD Blender model (8 MB), no longer used
     └── make_brain.py       ← OLD Blender script, no longer used
 ```
@@ -66,7 +68,7 @@ caio-lab/
   - Extra `localStorage` keys (separate from the project data): `caio-project-list-view` (slides/balls), `caio-project-list-muted` ("1"/"0").
   - ⚠️ `localStorage` is per address: data saved under `file://` is not visible on Live Server (`http://127.0.0.1:5500`). To move it: open the old single-file version (`git show 93253c4:project-list/index.html > old.html`, double-click it) → Copy backup → Restore in the Live Server version.
   - Tip: turn on VS Code **File → Auto Save** (unsaved files caused confusion several times).
-- **Skill Brain:** ES modules too, so **Live Server** → right-click `skill-brain/index.html` → "Open with Live Server". The brain is generated in code; no Blender and no `brain.json` needed. The 3D needs internet the first time (Three.js from jsDelivr); without it (or without WebGL) the panel still works as a full 2D roadmap.
+- **Skill Brain:** ES modules too, so **Live Server** → right-click `skill-brain/index.html` → "Open with Live Server". The brain's shape is my Blender model, loaded from `brain.glb` and turned into particles (Blender itself isn't needed to run it). The 3D needs internet the first time (Three.js from jsDelivr); without it (or without WebGL) the panel still works as a full 2D roadmap.
   - Saved in `localStorage` key `caio-skill-brain` (the starter roadmap is saved on the first visit).
 
 ### Online versions (private to me, hosted on claude.ai)
@@ -216,7 +218,13 @@ My life goal is broad knowledge in many fields. Skill Brain is **the map of ever
 ### Status: ✅ Rebuilt 2026-12-11 (built by the assistant, my decisions)
 Decisions (asked 2026-12-11): **editable fields** (add my own; the brain splits into as many regions), **3 progress levels**, **starter roadmaps filled in**, **built for me**.
 - **New brain, generated in code** (`brain-model.js`), styled after my reference image (dark glowing blue hologram with bright fold outlines). Two hemispheres from stretched spheres (flat inner wall, flatter bottom, lower temporal lobe, tapering back), wide rounded **noise folds** + the big anatomical grooves (Sylvian fissure, central sulcus), cerebellum with fine horizontal folds, soft tapered brainstem. The old Blender model looked wrong ("like a nut sack"), so `brain.json` / `make_brain.py` are no longer used.
-- **Look:** Fresnel edge glow + glowing groove lines (`aGroove`), additive, double-sided (layered hologram), dithered (no banding), pure black space with a starfield.
+- **Now my own Blender brain (2026-12-11, later):** `scene.js` loads `brain.glb` (exported headless from `3D Brain Hologram.blend`: hemispheres, cerebellum, brainstem, with the `Sulci` attribute as vertex colour). The code-generated brain stays as a backup if the file fails to load.
+- **Particle brain (2026-12-11, latest; replaced the MAT_Hologram look):** style inspired by a "constellation floating on black velvet" reference: the brain is a cloud of small **outlined triangles** on pure black (`makeParticleMaterial`, one `THREE.Points` per kind, triangle drawn in the fragment shader with a signed-distance function).
+  - **Shape:** ~7000 triangles (4500 on phones) sampled over my Blender mesh (`MeshSurfaceSampler`, seeded so it's the same every visit), some pushed slightly inside for depth, brighter along the grooves (Sulci). Each is coloured by the **field region** it sits in (worked out in the shader, so a new field recolours the brain live); the brainstem is soft violet.
+  - **One bigger triangle per sub-skill** (every leaf topic), placed inside its field's region. Each top-level topic (Software, AI, Data…) gets its own patch in a slightly different shade, so topics stay visibly separated. Level: dim outline = not started, brighter = learning, **filled + glowing** = mastered (bloom).
+  - **Hover** a sub-skill triangle → name tag (name · level · field); **click** → opens its topic in the panel and selects it (`nav.reveal`).
+  - Triangles drift, spin and twinkle slowly (frozen with reduced motion). Faint triangles in the field colours drift through space around it.
+  - Rendering: HDR buffer → bloom (strength 0.55 / radius 0.4 / threshold 2.4, so only mastered skills and bright spots glow) → AgX once (`OutputPass`).
 - **Regions:** one per field, computed **per pixel** in the shader (nearest of up to 10 anchor directions, mirrored so each region covers both halves: frontal, parietal, temporal, occipital, cerebellum, then more). Hover a region (or its label) → it lights up in the field colour; click → opens the field. Labels show each field's name + %.
 - **Star mode:** the brain moves far back and fades; the open topic is a bright centre star with its children on a ring (two rings if more than 10), joined by lines. Star size = how much is inside it; brightness/glow = %. Labels are real **buttons** (keyboard + screen readers); leaf labels show the level dot + "Learning · 50%". Clicking a branch star opens it; clicking a leaf star selects its row in the panel.
 - **Panel (left; bottom sheet on phones):** breadcrumb (Brain › Technology › Software), description, big %, counts (mastered / learning / to start), topic rows (branches open with ›; leaves get a **Not started / Learning / Mastered** switch), add / rename (✎) / delete (× with confirm), "+ Add field" (up to 10, an unused colour is picked). Opening a leaf shows "Break it down": add sub-topics and it becomes a branch.
@@ -260,7 +268,7 @@ type SkillNode = {
 | `data.js` | `state { fields, path, selected }`, `load/save`, `percent`, `brainPercent`, `leafCount`, `find`, `pathTo`, `pathNodes/currentNode/currentField`, `setLevel`, `rename`, `addChild`, `addField`, `remove`, `resetToStarter` |
 | `roadmap.js` | `STARTER_FIELDS` built with a tiny helper `t(name, children | level, note)` |
 | `brain-model.js` | Perlin `noise`, settings (FOLD_FREQ, FOLD_DEPTH, GROOVE_W, FOLD_ROUND, WIGGLE, SEGMENTS), `ANCHORS` + `regionOf` + `anchorPoint`, `hemisphere`, `cerebellum`, `brainstem`, `buildBrain` |
-| `scene.js` | brain shader (per-pixel regions), star shader, dithered halo, starfield, `init`, `resize` (view offset + distance), `sync` (rebuild when the view/data changes), `buildSky`, labels, picking, loop |
+| `scene.js` | triangle particle shader (brain shape / sub-skills / dust, per-point regions), `makeBrainParticles`, `buildSkills`, `pickSkill` + name tag, star shader, dithered halo, starfield, `init`, `resize` (view offset + distance), `sync` (rebuild when the view/data changes), `buildSky`, labels, picking, loop |
 | `panel.js` | `render` (brain level / node level), level switch, inline rename, rows, add form, `focusTitle`, `focusRow`, `countAll` |
 | `main.js` | `refresh` / `update`, `nav` (home, open, select, back), `edit` (setLevel, add, addField, rename, remove + confirm), Esc, menu actions, loads `scene.js` with `import()` |
 
@@ -272,6 +280,11 @@ type SkillNode = {
 5. **"null" showing in the panel**: `replaceChildren(..., null)` prints "null". Fix: a `fill()` helper that skips empty parts.
 6. **Performance**: ~130k double-sided additive triangles ran at ~5 fps in headless software rendering; lowering the mesh detail (the folds are wide now) gave ~13 fps there, with the same look. Real GPUs are much faster.
 7. **Phone framing**: a side view of a brain is ~1.5× wider than tall; the free area on a phone is the strip between the title and the bottom sheet. Camera distance and the star ring now adapt to that area.
+8. **Web brain too bright/blue vs Blender**: tone mapping each transparent layer separately lifted every faint layer. Fix: render the whole scene in linear HDR and apply AgX **once** at the end (EffectComposer + OutputPass), like Blender. *Lesson: tone mapping belongs to the final image, not to each surface.*
+9. **Bloom turned the whole screen grey**: the hologram's light is HDR (lines/edges reach ~4), so a threshold of 0.55 made almost everything glow. Fix: threshold 2.4. *Lesson: in HDR, "bright" means above 1.*
+10. **Clicks on the brain's edge missed**: the invisible click ellipsoids were smaller than the Blender mesh near its outline. Fix: made them 10% bigger.
+11. **Particle brain still visible when "faded"**: thousands of tiny overlapping triangles add up, and AgX lifts very dark light, so the star-mode fade needed to be much lower (0.012) than for the hologram (0.05). Also: headless screenshots at ~4 fps don't show the end of an ease; check the end state with reduced motion (instant).
+12. **Name tag counted as a star**: the sub-skill name tag reused the `star-label` class and broke a test that counts stars. Fix: its own class (`skill-tip`). *Lesson: classes used by tests/queries are part of the meaning, not just styling.*
 
 ---
 

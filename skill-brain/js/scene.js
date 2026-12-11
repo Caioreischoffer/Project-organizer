@@ -5,17 +5,21 @@
 // The labels are HTML buttons placed over the canvas: readable, clickable, keyboard friendly.
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { MeshSurfaceSampler } from "three/addons/math/MeshSurfaceSampler.js";
 import { buildBrain, regionOf, anchorPoint, ANCHORS, BRAIN_R } from "./brain-model.js";
 import { state, percent, isLeaf, leafCount, currentNode, currentField, LEVELS } from "./data.js";
 import { el, reducedMotion } from "./dom.js";
 
 const MAX_REGIONS = 12;                 // shader array size (10 fields + spare + brainstem slot 11)
-const BRAIN_BLUE = new THREE.Color(0x2a7bff);
 const EASE = 0.12;
 
-let stage, labelsLayer, renderer, scene, camera, controls, clock;
-let brain, brainMat, brainGeos, regionCount = 0, proxy;
-let callbacks = { onPickField() {}, onOpen() {}, onSelect() {} };
+let stage, labelsLayer, renderer, composer, bloom, scene, camera, controls, clock;
+let brain, brainMat, regionCount = 0, proxy;
+let callbacks = { onPickField() {}, onOpen() {}, onSelect() {}, onReveal() {} };
 const raycaster = new THREE.Raycaster();
 const mouse = new THREE.Vector2();
 let mouseInside = false;
@@ -26,64 +30,96 @@ const DITHER = `
   float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
   c += (n - 0.5) / 255.0;`;
 
-// The brain: dark inside, glowing where the surface turns away from you (Fresnel) and along
-// the grooves (aGroove). Each region can light up in its field colour (uAmounts[region]).
-// The region is worked out PER PIXEL (nearest anchor, same rule as regionOf() in brain-model.js),
-// so region borders are smooth curves instead of stair steps along the triangles.
-function makeBrainMaterial() {
+// Which field region a point belongs to: the nearest anchor (same rule as regionOf() in
+// brain-model.js), worked out per pixel so borders are smooth curves. Shared by both brains.
+const REGION_GLSL = `
+  int regionAt(vec3 p) {
+    vec3 d = normalize(vec3(abs(p.x) / ${BRAIN_R.x.toFixed(3)}, (p.y + 0.05) / ${BRAIN_R.y.toFixed(3)}, p.z / ${BRAIN_R.z.toFixed(3)}));
+    int best = 0; float bestDot = -2.0;
+    for (int i = 0; i < ${ANCHORS.length}; i++) {
+      if (i >= uCount) break;
+      float v = dot(d, uAnchors[i]);
+      if (v > bestDot) { bestDot = v; best = i; }
+    }
+    return best;
+  }`;
+
+// ---- the particle brain: thousands of tiny OUTLINED TRIANGLES floating on black ----
+// One material draws all three kinds of triangles, as THREE.Points (one point = one triangle):
+//   "brain": the shape of the brain. Colour = the field region it sits in (worked out in the
+//            shader, so adding a field recolours it live). Brighter along the grooves (aGlow).
+//   "skill": one triangle per sub-skill, colour/brightness/fill come from the data (aColor, aGlow, aFill).
+//   "dust":  faint triangles drifting through space (aColor).
+// Each point gets a random spin, size and drift from aSeed (x = angle, y = phase, z = size).
+const TRI_GLSL = `
+  // signed distance to an equilateral triangle (negative inside), by Inigo Quilez
+  float sdTri(vec2 p, float r) {
+    const float k = 1.7320508;
+    p.x = abs(p.x) - r; p.y = p.y + r / k;
+    if (p.x + k * p.y > 0.0) p = vec2(p.x - k * p.y, -k * p.x - p.y) / 2.0;
+    p.x -= clamp(p.x, -2.0 * r, 0.0);
+    return -length(p) * sign(p.y);
+  }`;
+
+function makeParticleMaterial(kind, shared) {
+  const region = kind === "brain";
   return new THREE.ShaderMaterial({
-    uniforms: {
-      uColors: { value: Array.from({ length: MAX_REGIONS }, () => BRAIN_BLUE.clone()) },
-      uAmounts: { value: new Array(MAX_REGIONS).fill(0) },
-      uAnchors: { value: ANCHORS.map((a) => a.clone()) },
-      uCount: { value: 1 },
-      uFade: { value: 1 },
-    },
+    // dust keeps its own uFade: it stays when the brain fades back in star mode
+    uniforms: { ...shared, ...(kind === "dust" ? { uFade: { value: 1 } } : {}), uSize: { value: kind === "skill" ? 0.075 : kind === "dust" ? 0.03 : 0.028 }, uHover: { value: -1 } },
+    defines: region ? { REGION: 1 } : {},
     vertexShader: `
-      attribute float aGroove; attribute float aRegion;
-      varying vec3 vN; varying vec3 vV; varying vec3 vPos; varying float vGroove; varying float vStem;
+      uniform float uTime, uFade, uPx, uSize, uHover;
+      uniform vec3 uColors[${MAX_REGIONS}]; uniform float uAmounts[${MAX_REGIONS}];
+      uniform vec3 uAnchors[${ANCHORS.length}]; uniform int uCount;
+      attribute vec3 aSeed; attribute vec3 aColor; attribute float aGlow; attribute float aFill; attribute float aIdx;
+      varying vec3 vCol; varying float vBright; varying float vRot; varying float vPxSize; varying float vFill;
+      ${REGION_GLSL}
       void main() {
-        vec4 view = modelViewMatrix * vec4(position, 1.0);
-        vN = normalize(normalMatrix * normal);
-        vV = normalize(-view.xyz);
-        vPos = position;
-        vGroove = aGroove; vStem = aRegion > 10.5 ? 1.0 : 0.0;
+        float ph = aSeed.y * 6.2832;
+        vec3 p = position + ${kind === "dust" ? "0.08" : "0.012"} * vec3(sin(uTime * 0.5 + ph), sin(uTime * 0.43 + ph * 1.7), cos(uTime * 0.47 + ph * 2.3));
+        vec4 view = modelViewMatrix * vec4(p, 1.0);
+        float twinkle = 0.75 + 0.25 * sin(uTime * 1.6 + ph * 3.0);
+        float hover = abs(aIdx - uHover) < 0.5 ? 1.0 : 0.0;
+        #ifdef REGION
+          int r = aIdx > 10.5 ? ${MAX_REGIONS - 1} : regionAt(position);   // aIdx = 11: brainstem
+          float amt = uAmounts[r];
+          vCol = uColors[r];
+          vBright = aGlow * twinkle * (1.0 + amt * 1.6);
+        #else
+          vCol = aColor;
+          vBright = aGlow * mix(twinkle, 1.0, 0.5) * (1.0 + hover * 1.5);
+        #endif
+        vBright *= uFade;
+        vRot = aSeed.x * 6.2832 + uTime * 0.25 * (aSeed.y - 0.5);
+        vFill = aFill;
+        vPxSize = clamp(uSize * aSeed.z * (1.0 + hover * 0.8) * uPx / -view.z, 3.0, ${kind === "skill" ? "64.0" : "16.0"});
+        gl_PointSize = vPxSize;
         gl_Position = projectionMatrix * view;
       }`,
     fragmentShader: `
-      uniform vec3 uColors[${MAX_REGIONS}]; uniform float uAmounts[${MAX_REGIONS}]; uniform float uFade;
-      uniform vec3 uAnchors[${ANCHORS.length}]; uniform int uCount;
-      varying vec3 vN; varying vec3 vV; varying vec3 vPos; varying float vGroove; varying float vStem;
-      int regionAt(vec3 p) {
-        vec3 d = normalize(vec3(abs(p.x) / ${BRAIN_R.x.toFixed(3)}, (p.y + 0.05) / ${BRAIN_R.y.toFixed(3)}, p.z / ${BRAIN_R.z.toFixed(3)}));
-        int best = 0; float bestDot = -2.0;
-        for (int i = 0; i < ${ANCHORS.length}; i++) {
-          if (i >= uCount) break;
-          float v = dot(d, uAnchors[i]);
-          if (v > bestDot) { bestDot = v; best = i; }
-        }
-        return best;
-      }
+      varying vec3 vCol; varying float vBright; varying float vRot; varying float vPxSize; varying float vFill;
+      ${TRI_GLSL}
       void main() {
-        int r = vStem > 0.5 ? ${MAX_REGIONS - 1} : regionAt(vPos);
-        float amt = uAmounts[r];
-        vec3 blue = vec3(0.16, 0.48, 1.0);
-        vec3 col = mix(blue, uColors[r], amt);
-        float edge = 1.0 - abs(dot(normalize(vN), normalize(vV)));   // 0 facing you, 1 at an edge
-        float fres = pow(edge, 1.8);
-        float line = pow(vGroove, 2.5);                              // glowing groove outlines
-        float strength = 0.018 + fres * 0.5 + line * (0.32 + fres * 0.45);   // fold lines visible everywhere
-        strength *= 1.0 + amt * 1.1;
-        vec3 c = col * strength * uFade;
-        ${DITHER}
-        gl_FragColor = vec4(max(c, 0.0), 1.0);
+        vec2 p = gl_PointCoord * 2.0 - 1.0; p.y = -p.y;
+        float c0 = cos(vRot), s0 = sin(vRot);
+        p = mat2(c0, s0, -s0, c0) * p;
+        float d = sdTri(p, 0.62);
+        float px = 2.0 / vPxSize;                                  // one screen pixel, in point space
+        float line = 1.0 - smoothstep(0.7 * px, 1.9 * px, abs(d));  // a ~1.5px outline
+        float inside = (1.0 - smoothstep(-px, px, d)) * vFill * 0.45;
+        float a = max(line, inside);
+        if (a < 0.01) discard;
+        vec3 c = vCol * vBright * a;
+        gl_FragColor = vec4(max(c, 0.0), 1.0);                     // additive: light adds up
       }`,
     transparent: true,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
-    side: THREE.DoubleSide,              // inside surfaces glow too: the layered hologram look
   });
 }
+
+// seeded random numbers: the same brain (and the same skill spots) on every visit
+function rng(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
 
 // A topic star: same idea, a glowing glass sphere in the field's colour.
 function makeStarMaterial(color, boost) {
@@ -157,12 +193,12 @@ export function init(stageEl, cbs) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   const canvas = renderer.domElement;
   canvas.setAttribute("role", "img");
-  canvas.setAttribute("aria-label", "3D hologram brain. Each glowing region is a field of knowledge; use the list in the panel to open one.");
+  canvas.setAttribute("aria-label", "3D brain made of glowing triangles. Each coloured region is a field of knowledge and each bright triangle is a sub-skill; use the list in the panel to open one.");
   stage.prepend(canvas);
 
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
-  camera.position.set(4.3, 0.7, 1.1);          // from the left side, front of the brain on the left
+  camera.position.set(-4.2, 0.9, 1.3);         // same side as CAM_Main in the .blend: front of the brain on the right
   clock = new THREE.Clock();
   halo = haloTexture();
 
@@ -176,31 +212,230 @@ export function init(stageEl, cbs) {
 
   scene.add(starLayer(1800, 14, 30, 0.05, 0.75), starLayer(140, 10, 18, 0.11, 1));
 
-  // the brain
-  brainMat = makeBrainMaterial();
-  const built = buildBrain();
-  brainGeos = built.folded;
-  brain = new THREE.Group();
-  for (const g of brainGeos) brain.add(new THREE.Mesh(g, brainMat));
-  brain.add(new THREE.Mesh(built.stem, brainMat));
-  scene.add(brain);
+  // Like Blender: draw everything into an HDR buffer in LINEAR light (transparent layers add up
+  // correctly), then apply the AgX view transform ONCE to the finished image (OutputPass).
+  // Tone-mapping every layer separately lifted each faint layer and washed the brain out.
+  renderer.toneMapping = THREE.AgXToneMapping;
+  composer = new EffectComposer(renderer);                 // half-float (HDR) buffers
+  composer.addPass(new RenderPass(scene, camera));
+  // bloom (like Blender's Glare node): only the brightest light (the white groove lines,
+  // the glowing edges, the stars) bleeds out into a soft halo
+  bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.4, 2.4);  // strength, radius, threshold (the brain's light is HDR: lines/edges reach ~4)
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());                      // AgX + sRGB, once
 
-  // invisible, simple, never-moving shapes for the mouse "laser" (layer 1 is never drawn)
-  proxy = new THREE.Group();
-  const ell = (rx, ry, rz, x, y, z) => {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.MeshBasicMaterial());
-    m.scale.set(rx, ry, rz); m.position.set(x, y, z); m.layers.set(1);
-    return m;
+
+  // uniforms shared by every particle material (one object: changing it changes them all)
+  shared = {
+    uTime: { value: 0 }, uFade: { value: 1 }, uPx: { value: 800 },
+    uColors: { value: Array.from({ length: MAX_REGIONS }, () => STEM_COLOR.clone()) },
+    uAmounts: { value: new Array(MAX_REGIONS).fill(0) },
+    uAnchors: { value: ANCHORS.map((a) => a.clone()) },
+    uCount: { value: 1 },
   };
-  proxy.add(ell(0.64, 0.72, 1.04, 0.31, -0.02, 0), ell(0.64, 0.72, 1.04, -0.31, -0.02, 0), ell(0.6, 0.28, 0.34, 0, -0.46, -0.66));
-  brain.add(proxy);
-  raycaster.layers.set(1);
+  dust = makeDust(420);
+  scene.add(dust);
 
-  new ResizeObserver(resize).observe(stage);
-  resize();
-  listen(canvas);
-  sync();
-  requestAnimationFrame(loop);
+  // the brain's SHAPE comes from Caio's Blender model (brain.glb); it is turned into particles.
+  // If the file can't load, the brain generated in code (brain-model.js) is used the same way.
+  brain = new THREE.Group();
+  scene.add(brain);
+  const ready = loadBlenderBrain()
+    .catch(() => {
+      const built = buildBrain();
+      return [...built.folded, built.stem];
+    })
+    .then((geos) => {
+      const shape = makeBrainParticles(geos, matchMedia("(max-width: 760px), (pointer: coarse)").matches ? 4500 : 7000);
+      brainMat = shape.material;
+      brain.add(shape);
+      skillMat = makeParticleMaterial("skill", shared);
+      buildProxy(geos);
+      raycaster.layers.set(1);
+      new ResizeObserver(resize).observe(stage);
+      resize();
+      listen(canvas);
+      sync();
+      requestAnimationFrame(loop);
+    });
+  return ready;
+}
+const STEM_COLOR = new THREE.Color(0x9a8cff);   // the brainstem belongs to no field: soft violet
+let shared, dust, skillMat, skillPoints = null, skills = [], hoverSkill = -1, skillTip = null;
+
+// ===== PART 2a: particles =====
+// Sample points over the brain's surface (bigger triangles of the mesh get more points), push
+// some a little inward for depth, and remember each point's spot for placing the sub-skills.
+let pool = [];          // surface spots: { p, n } in brain space (used to place the sub-skills)
+function makeBrainParticles(geos, total) {
+  const rand = rng(11);
+  const samplers = geos.map((g) => {
+    const s = new MeshSurfaceSampler(new THREE.Mesh(g)).setRandomGenerator(rand).build();
+    return { g, s, area: s.distribution.at(-1) };
+  });
+  const allArea = samplers.reduce((a, x) => a + x.area, 0);
+  const pos = [], seed = [], glow = [], idx = [];
+  const p = new THREE.Vector3(), n = new THREE.Vector3(), c = new THREE.Color();
+  for (const { g, s, area } of samplers) {
+    const count = Math.round(total * area / allArea);
+    const stem = g.getAttribute("aRegion")?.getX(0) > 10.5;
+    const hasSulci = !!g.getAttribute("color");
+    for (let i = 0; i < count; i++) {
+      s.sample(p, n, c);
+      // grooves (Sulci) glow brighter, so the folds still read in the cloud of triangles
+      const groove = hasSulci ? THREE.MathUtils.smoothstep(c.r, 0.55, 0.95) : 0.4;
+      if (!stem) pool.push({ p: p.clone(), n: n.clone() });
+      const depth = rand() < 0.75 ? 0 : rand() * 0.09;              // most on the surface, some inside
+      pos.push(p.x - n.x * depth, p.y - n.y * depth, p.z - n.z * depth);
+      seed.push(rand(), rand(), 0.6 + rand() * 0.9);
+      glow.push((0.16 + groove * 0.5) * (0.7 + rand() * 0.6));
+      idx.push(stem ? 11 : 0);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("aSeed", new THREE.Float32BufferAttribute(seed, 3));
+  geo.setAttribute("aGlow", new THREE.Float32BufferAttribute(glow, 1));
+  geo.setAttribute("aIdx", new THREE.Float32BufferAttribute(idx, 1));
+  geo.setAttribute("aColor", new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3));
+  geo.setAttribute("aFill", new THREE.Float32BufferAttribute(new Float32Array(idx.length), 1));
+  return new THREE.Points(geo, makeParticleMaterial("brain", shared));
+}
+
+// faint triangles drifting through the space around the brain (coloured in sync())
+function makeDust(count) {
+  const rand = rng(5), v = new THREE.Vector3();
+  const pos = [], seed = [], glow = [], idx = [];
+  for (let i = 0; i < count; i++) {
+    v.randomDirection().multiplyScalar(2.2 + Math.pow(rand(), 0.7) * 9);
+    pos.push(v.x, v.y, v.z);
+    seed.push(rand(), rand(), 0.5 + rand() * 1.2);
+    glow.push(0.12 + rand() * 0.3);
+    idx.push(-2);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("aSeed", new THREE.Float32BufferAttribute(seed, 3));
+  geo.setAttribute("aGlow", new THREE.Float32BufferAttribute(glow, 1));
+  geo.setAttribute("aIdx", new THREE.Float32BufferAttribute(idx, 1));
+  geo.setAttribute("aColor", new THREE.Float32BufferAttribute(new Float32Array(count * 3), 3));
+  geo.setAttribute("aFill", new THREE.Float32BufferAttribute(new Float32Array(count), 1));
+  return new THREE.Points(geo, makeParticleMaterial("dust", shared));
+}
+
+// ---- one triangle per sub-skill ----
+// Every leaf topic gets a spot inside its field's region. Inside the region, each top-level
+// topic (Software, AI, Data…) gets its own patch, in a slightly different shade of the field
+// colour, so the topics stay visibly separated. Brightness = level: dim outline (not started),
+// brighter (learning), filled and glowing (mastered).
+const LEVEL_GLOW = [1.1, 2.2, 4.0];
+function buildSkills() {
+  if (skillPoints) { brain.remove(skillPoints); skillPoints.geometry.dispose(); }
+  skills = [];
+  const n = state.fields.length;
+  // which surface spots belong to which field (regions change when fields are added/removed)
+  const byField = state.fields.map(() => []);
+  for (const s of pool) {
+    if (Math.abs(s.p.x) < 0.12 && Math.abs(s.n.x) > 0.75) continue;    // skip the hidden inner wall
+    byField[regionOf(s.p.x, s.p.y, s.p.z, n)].push(s);
+  }
+  const pos = [], col = [], seed = [], glow = [], fill = [], idx = [];
+  const rand = rng(23), c = new THREE.Color();
+  state.fields.forEach((field, fi) => {
+    const spots = byField[fi];
+    const topics = field.children || [];
+    const leaves = topics.map((t) => leavesOf(t));
+    const total = leaves.reduce((a, l) => a + l.length, 0);
+    if (!spots.length || !total) return;
+    // order the spots around the region's centre (side view), so neighbours in the list are
+    // neighbours on the brain; then cut the list into one slice per topic = one patch per topic
+    const mid = spots.reduce((m, s) => m.add(s.p), new THREE.Vector3()).divideScalar(spots.length);
+    spots.sort((a, b) => Math.atan2(a.p.y - mid.y, a.p.z - mid.z) - Math.atan2(b.p.y - mid.y, b.p.z - mid.z));
+    let start = 0;
+    topics.forEach((topic, ti) => {
+      const list = leaves[ti];
+      if (!list.length) return;
+      const len = Math.max(1, Math.round(spots.length * list.length / total));
+      const slice = spots.slice(start, start + len);
+      start += len;
+      const shade = c.set(field.color).offsetHSL((ti % 2 ? 1 : -1) * 0.025 * Math.ceil(ti / 2), 0, ((ti % 3) - 1) * 0.07);
+      list.forEach((leaf, j) => {
+        const s = slice[Math.min(slice.length - 1, Math.floor((j + rand()) * slice.length / list.length))] || spots[0];
+        const lvl = leaf.level || 0;
+        pos.push(s.p.x + s.n.x * 0.02, s.p.y + s.n.y * 0.02, s.p.z + s.n.z * 0.02);   // just above the surface
+        col.push(shade.r, shade.g, shade.b);
+        seed.push(rand(), rand(), 0.9 + rand() * 0.3);
+        glow.push(LEVEL_GLOW[lvl]);
+        fill.push(lvl === 2 ? 1 : 0);
+        idx.push(skills.length);
+        skills.push({ node: leaf, field, pos: new THREE.Vector3(pos.at(-3), pos.at(-2), pos.at(-1)) });
+      });
+    });
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("aColor", new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute("aSeed", new THREE.Float32BufferAttribute(seed, 3));
+  geo.setAttribute("aGlow", new THREE.Float32BufferAttribute(glow, 1));
+  geo.setAttribute("aFill", new THREE.Float32BufferAttribute(fill, 1));
+  geo.setAttribute("aIdx", new THREE.Float32BufferAttribute(idx, 1));
+  skillPoints = new THREE.Points(geo, skillMat);
+  skillPoints.renderOrder = 3;
+  brain.add(skillPoints);
+}
+const leavesOf = (node) => isLeaf(node) ? [node] : node.children.flatMap(leavesOf);
+
+// ===== PART 2b: Caio's Blender brain =====
+// brain.glb = the 4 meshes of "3D Brain Hologram.blend" (hemispheres, cerebellum, brainstem)
+// exported with their 'Sulci' colour attribute (high = inside a groove).
+async function loadBlenderBrain() {
+  const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+  const gltf = await new GLTFLoader().loadAsync("./brain.glb");
+  gltf.scene.updateMatrixWorld(true);
+  const parts = [];
+  gltf.scene.traverse((o) => { if (o.isMesh) parts.push(o); });
+  if (!parts.length) throw new Error("no meshes in brain.glb");
+
+  // Blender's brain faces +Y (glTF -Z); this scene's front is +Z: turn it around.
+  const turn = new THREE.Matrix4().makeRotationY(Math.PI);
+  const geos = parts.map((m) => {
+    const g = m.geometry.clone();
+    g.applyMatrix4(m.matrixWorld);
+    g.applyMatrix4(turn);
+    // the Sulci colour stays as the vertex colour (high = inside a groove); the brainstem is marked aRegion = 11
+    const count = g.attributes.position.count;
+    g.setAttribute("aRegion", new THREE.BufferAttribute(new Float32Array(count).fill(/stem/i.test(m.name) ? 11 : 0), 1));
+    g.userData.name = m.name;
+    return g;
+  });
+
+  // fit it to this scene's size: hemispheres 2 units long, centred (same frame as the field anchors)
+  const box = new THREE.Box3();
+  geos.filter((g) => /hemisphere/i.test(g.userData.name)).forEach((g) => { g.computeBoundingBox(); box.union(g.boundingBox); });
+  if (box.isEmpty()) geos.forEach((g) => { g.computeBoundingBox(); box.union(g.boundingBox); });
+  const size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
+  const k = 2 / size.z;
+  const fit = new THREE.Matrix4().makeScale(k, k, k).multiply(new THREE.Matrix4().makeTranslation(-centre.x, -centre.y + 0.02 / k, -centre.z));
+  geos.forEach((g) => g.applyMatrix4(fit));
+
+  return geos;
+}
+// invisible, simple, never-moving ellipsoids around each brain part, for the mouse "laser"
+// (layer 1 is never drawn). Fitted to whatever brain was loaded.
+function buildProxy(geos) {
+  proxy = new THREE.Group();
+  for (const g of geos) {
+    g.computeBoundingBox();
+    if (g.getAttribute("aRegion")?.getX(0) > 10.5) continue;           // not the brainstem
+    // ×1.1: an ellipsoid inside the box is smaller than the mesh near its corners; a bit bigger
+    // so a click anywhere on the visible brain counts
+    const s = g.boundingBox.getSize(new THREE.Vector3()).multiplyScalar(0.55);
+    const c = g.boundingBox.getCenter(new THREE.Vector3());
+    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.MeshBasicMaterial());
+    m.scale.copy(s); m.position.copy(c); m.layers.set(1);
+    proxy.add(m);
+  }
+  brain.add(proxy);
 }
 
 let visibleAspect = 1.3;   // width ÷ height of the free area next to the panel (set in resize)
@@ -208,6 +443,7 @@ function resize() {
   const w = stage.clientWidth, h = stage.clientHeight;
   if (!w || !h) return;
   renderer.setSize(w, h, false);
+  composer?.setSize(w, h);
   camera.aspect = w / h;
   // centre the 3D in the free space next to the panel (right of it on desktop, above it on phones)
   const panel = document.getElementById("panel");
@@ -227,6 +463,8 @@ function resize() {
   const dist = 4.45 * Math.max(1, (wide ? 1.3 : 1.8) / visibleAspect);   // phones: extra room for the labels
   controls.maxDistance = Math.max(9, dist * 1.5);
   camera.position.sub(controls.target).setLength(dist).add(controls.target);
+  // world size -> pixels for the triangles: drawing-buffer height ÷ (2·tan(fov/2))
+  shared.uPx.value = h * renderer.getPixelRatio() / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
 }
 
 // ===== PART 3: keeping the scene in step with the data =====
@@ -234,6 +472,7 @@ let shownKey = null;      // which view is on screen ("" = brain, otherwise the 
 let sky = null;           // the current constellation
 const leaving = [];       // constellations animating away
 let fieldLabels = [];
+let skillsKey = null;
 
 export function sync() {
   // fields added/removed: the shader splits the brain into that many regions
@@ -241,6 +480,19 @@ export function sync() {
   brainMat.uniforms.uCount.value = Math.max(regionCount, 1);
   const colors = brainMat.uniforms.uColors.value;
   state.fields.forEach((f, i) => colors[i].set(f.color));
+
+  // sub-skill triangles + dust colours: rebuilt only when the data changed (not on navigation)
+  const dataKey = JSON.stringify(state.fields);
+  if (dataKey !== skillsKey) {
+    skillsKey = dataKey;
+    buildSkills();
+    const dc = dust.geometry.getAttribute("aColor"), tint = new THREE.Color();
+    for (let i = 0; i < dc.count; i++) {
+      tint.set(state.fields[i % Math.max(1, state.fields.length)]?.color || "#8052ff");
+      dc.setXYZ(i, tint.r, tint.g, tint.b);
+    }
+    dc.needsUpdate = true;
+  }
 
   buildFieldLabels();
 
@@ -385,6 +637,8 @@ function listen(canvas) {
     if (moved > 6) return;                                   // a drag (rotate), not a click
     toMouse(e);
     if (!sky) {
+      const sk = pickSkill();
+      if (sk >= 0) { callbacks.onReveal(skills[sk].node.id); return; }   // a sub-skill triangle
       const i = pickRegion();
       if (i !== null && state.fields[i]) callbacks.onPickField(state.fields[i].id);
     } else {
@@ -401,6 +655,41 @@ function pickRegion() {
   const p = brain.worldToLocal(hit.point.clone());
   return regionOf(p.x, p.y, p.z, state.fields.length);
 }
+// the sub-skill triangle nearest the mouse on screen (within 14px), or -1
+function pickSkill() {
+  if (sky || !skills.length) return -1;
+  const W = stage.clientWidth, H = stage.clientHeight;
+  const mx = (mouse.x + 1) / 2 * W, my = (1 - mouse.y) / 2 * H;
+  let best = -1, bestD = 14 * 14;
+  brain.updateMatrixWorld();
+  skills.forEach((s, i) => {
+    tmp.copy(s.pos).applyMatrix4(brain.matrixWorld).project(camera);
+    if (tmp.z > 1) return;
+    const dx = (tmp.x + 1) / 2 * W - mx, dy = (1 - tmp.y) / 2 * H - my, d = dx * dx + dy * dy;
+    if (d < bestD) { bestD = d; best = i; }
+  });
+  return best;
+}
+
+// a small name tag that follows the hovered sub-skill triangle
+function showSkillTip(i) {
+  if (!skillTip) {
+    skillTip = el("div", { className: "label skill-tip" });
+    skillTip.setAttribute("aria-hidden", "true");   // the panel lists the same topics for screen readers
+    labelsLayer.append(skillTip);
+  }
+  if (i < 0) { skillTip.style.opacity = 0; return; }
+  const s = skills[i], lvl = s.node.level || 0;
+  if (skillTip.dataset.id !== s.node.id) {
+    skillTip.dataset.id = s.node.id;
+    skillTip.replaceChildren(el("i", { className: "lvl lvl-" + lvl }), el("span", {}, s.node.name),
+      el("small", {}, `${LEVELS[lvl].label} · ${s.field.name}`));
+    skillTip.style.setProperty("--c", s.field.color);
+  }
+  placeLabel(skillTip, brain.localToWorld(s.pos.clone()), 0.06);
+  skillTip.style.opacity = 1;
+}
+
 function pickStar() {
   if (!sky) return null;
   raycaster.setFromCamera(mouse, camera);
@@ -421,18 +710,23 @@ function loop() {
   const t = clock.elapsedTime;
 
   // --- hover ---
-  hoverRegion = !sky && mouseInside ? pickRegion() : null;
+  hoverSkill = !sky && mouseInside ? pickSkill() : -1;
+  hoverRegion = !sky && mouseInside && hoverSkill < 0 ? pickRegion() : null;
   const pickedStar = sky && mouseInside ? pickStar() : null;
   const starHover = hoverStarId || pickedStar?.node.id || null;
   const regionLit = labelHover ?? hoverRegion;
-  renderer.domElement.classList.toggle("pointing", (regionLit !== null && !sky) || (!!pickedStar && !pickedStar.isCentre));
+  renderer.domElement.classList.toggle("pointing", hoverSkill >= 0 || (regionLit !== null && !sky) || (!!pickedStar && !pickedStar.isCentre));
+  skillMat.uniforms.uHover.value = hoverSkill;
+  showSkillTip(hoverSkill);
+  if (!still) shared.uTime.value += dt;                       // drift + twinkle (frozen for reduced motion)
 
   // --- brain: home in brain mode; small, faint and pushed back in star mode ---
   if (sky) {
     if (!brainAway) {                                         // push away from where the camera looks
       const dir = camera.position.clone().sub(controls.target).normalize();
       // far behind and a bit above the constellation, faint: context without clutter
-      brainAway = { pos: dir.multiplyScalar(-6).add(new THREE.Vector3(0, 2.6, 0)), scale: 0.6, fade: 0.05 };
+      // (very low fade: thousands of overlapping triangles add up, and AgX lifts very dark light)
+      brainAway = { pos: dir.multiplyScalar(-6).add(new THREE.Vector3(0, 2.6, 0)), scale: 0.6, fade: 0.012 };
     }
   } else brainAway = null;
   const target = brainAway || brainHome;
@@ -467,9 +761,9 @@ function loop() {
     if (s.t <= 0) { disposeSky(s); leaving.splice(i, 1); }
   }
 
-  controls.autoRotate = !sky && regionLit === null && !still;
+  controls.autoRotate = !sky && regionLit === null && hoverSkill < 0 && !still;
   controls.update();
-  renderer.render(scene, camera);
+  composer.render();          // the whole scene in linear HDR, then AgX once (see PART 2)
 }
 
 const easeOut = (x) => 1 - Math.pow(1 - x, 3);

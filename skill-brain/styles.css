@@ -174,3 +174,5 @@ textarea{width:100%;min-height:120px;padding:10px;border-radius:var(--r-md);bord
   .hint-bar{display:none}
   .count{font-size:var(--text-sm)}
 }
+
+.skill-tip{pointer-events:none;opacity:0;border-color:var(--c);transition:opacity var(--dur-fast)}   /* name of the hovered sub-skill triangle */
