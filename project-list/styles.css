@@ -12,8 +12,8 @@
   color-scheme:dark;
 
   /* colour: surfaces, from back to front */
-  --bg:#04070c;            /* page */
-  --bg-glow:#0b1a2c;       /* soft light at the top of the page */
+  --bg:#010205;            /* page: almost black, like real space */
+  --bg-glow:#06101c;       /* very soft light at the top of the page */
   --surface:#0a111b;       /* cards, dialogs */
   --surface-2:#0d1724;     /* buttons, idea rows */
   --surface-inset:#060c14; /* text inputs */
@@ -34,10 +34,10 @@
   --danger-bg:#1a1620;
 
   /* colour: project status (also read by balls.js for the 3D balls) */
-  --idea:#b98bff;     /* purple */
-  --doing:#5ee38a;    /* green: in progress */
-  --done:#ffd166;     /* gold: finished projects are stars */
-  --paused:#8ba3bd;   /* grey */
+  --idea:#eef3ff;     /* white */
+  --doing:#b98bff;    /* purple: in progress */
+  --done:#ffd166;     /* gold: finished projects, up in the sky */
+  --paused:#6f819a;   /* dark grey (darker than Idea's white so they don't look alike) */
 
   /* type */
   --font-display:"Chakra Petch",system-ui,sans-serif;
@@ -50,6 +50,8 @@
   /* space (4px steps) */
   --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --sp-8:32px;
   --gutter:max(5vw,16px);  /* side padding of the page */
+  --edge:clamp(16px,6vw,3cm); /* right side of the header: about two fingers from the screen edge */
+  --corner:clamp(16px,1.6vw,28px); /* left side: title and bottom panel sit right in the corner */
   --page-max:1100px;
 
   /* shape */
@@ -73,10 +75,9 @@
 body{
   margin:0;min-height:100vh;min-height:100dvh;
   background:
-    radial-gradient(ellipse at 50% 0%,var(--bg-glow) 0%,transparent 60%),
-    /* faint lab grid */
-    linear-gradient(color-mix(in srgb,var(--line) 35%,transparent) 1px,transparent 1px) 0 0/48px 48px,
-    linear-gradient(90deg,color-mix(in srgb,var(--line) 35%,transparent) 1px,transparent 1px) 0 0/48px 48px,
+    /* faint lab grid (no glow: soft gradients showed up as a visible circle on some screens) */
+    linear-gradient(color-mix(in srgb,var(--line) 22%,transparent) 1px,transparent 1px) 0 0/48px 48px,
+    linear-gradient(90deg,color-mix(in srgb,var(--line) 22%,transparent) 1px,transparent 1px) 0 0/48px 48px,
     var(--bg);
   color:var(--ink);font:var(--text-md)/1.55 var(--font-body);overflow-x:clip;
 }
@@ -117,6 +118,9 @@ header{position:relative;z-index:2}   /* and the header above the full-page 3D s
 .btn.primary{background:var(--holo);border-color:var(--holo);color:var(--on-holo);font-weight:600}
 .btn.primary:hover{box-shadow:var(--glow-holo)}
 .btn.ghost{background:transparent}
+/* accent: the main action without a filled background (e.g. "+ New project" in the header) */
+.btn.accent{background:transparent;border-color:color-mix(in srgb,var(--holo) 45%,transparent);color:var(--holo);font-weight:600}
+.btn.accent:hover{border-color:var(--holo);box-shadow:var(--glow-holo)}
 .btn.danger{border-color:var(--danger);color:var(--danger);background:transparent}
 .btn.danger:hover{background:var(--danger-bg)}
 .btn.icon{width:var(--control-h);padding:0}
@@ -150,7 +154,8 @@ header{position:relative;z-index:2}   /* and the header above the full-page 3D s
 /* =====================================================================
    5. TOP BAR
    ===================================================================== */
-.topbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--sp-4);justify-content:space-between;padding:var(--sp-6) var(--gutter) var(--sp-2);max-width:var(--page-max);margin:0 auto}
+/* full width: title in the top-left corner, buttons on the right (two fingers from the edge) */
+.topbar{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--sp-4);justify-content:space-between;padding:var(--corner) var(--edge) var(--sp-2) var(--corner)}
 .eyebrow{margin:0 0 var(--sp-1);font:500 var(--text-xs)/1 var(--font-display);letter-spacing:.14em;text-transform:uppercase;color:var(--holo)}
 h1{font:600 clamp(28px,4vw,40px)/1.05 var(--font-display);margin:0;display:flex;align-items:center;gap:.3em}
 .logo{width:.75em;height:.75em;flex:none;color:var(--holo);filter:drop-shadow(0 0 6px color-mix(in srgb,var(--holo) 60%,transparent))}
@@ -363,12 +368,10 @@ h1{font:600 clamp(28px,4vw,40px)/1.05 var(--font-display);margin:0;display:flex;
    ===================================================================== */
 body[data-view=balls]{
   overflow:hidden;                                     /* the page doesn't scroll: you fly around instead */
-  background:radial-gradient(ellipse at 50% 45%,var(--bg-glow) 0%,var(--bg) 70%);   /* no grid behind the stars */
+  background:#000;                                     /* deep space: no grid, no glow, just black */
 }
-.stage{
-  position:fixed;inset:0;z-index:0;overflow:hidden;
-  background:radial-gradient(ellipse at 50% 58%,color-mix(in srgb,var(--holo) 8%,transparent),transparent 62%);
-}
+.stage{position:fixed;inset:0;z-index:0;overflow:hidden}   /* pure black: no glow behind the stars */
+body[data-view=balls] .spotlight{display:none}   /* a cursor glow would brighten the sky */
 .stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
 .stage canvas:active{cursor:grabbing}
 .stage canvas.pointing{cursor:pointer}
@@ -387,15 +390,16 @@ body[data-view=balls]{
 /* the floating bottom panel: hint, legend and the project buttons */
 .overlay{
   position:fixed;inset:auto 0 0;z-index:2;pointer-events:none;
-  padding:var(--sp-8) var(--gutter) var(--sp-4);
-  background:linear-gradient(transparent,color-mix(in srgb,var(--bg) 88%,transparent) 45%);
+  padding:var(--sp-8) var(--edge) var(--corner) var(--corner);   /* bottom-left corner, like the title */
 }
-.overlay>*{pointer-events:auto;max-width:var(--page-max);margin-inline:auto}
-.stage-hint{margin-block:0 var(--sp-2);font-size:var(--text-xs);color:var(--dim);pointer-events:none}
+.overlay>*{pointer-events:auto}
+/* stacked in the bottom-left corner: hint, then the legend row, then the project buttons */
+.overlay-top{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-2);margin-block-end:var(--sp-3)}
+.stage-hint{margin:0;font-size:var(--text-xs);color:var(--dim);pointer-events:none}
 .hint-touch{display:none}
 @media (pointer:coarse){.hint-fine{display:none}.hint-touch{display:inline}}
 
-.legend{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);margin-block:0 var(--sp-3);padding:0;list-style:none;font-size:var(--text-xs);color:var(--dim)}
+.legend{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);margin:0;padding:0;list-style:none;font-size:var(--text-xs);color:var(--dim)}
 .legend li{display:flex;align-items:center;gap:6px}
 .legend i{width:9px;height:9px;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c)}
 .legend-note{color:color-mix(in srgb,var(--dim) 80%,transparent)}

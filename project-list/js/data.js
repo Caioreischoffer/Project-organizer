@@ -68,7 +68,12 @@ export const today = () => new Date().toISOString().slice(0, 10);
 
 // Done projects live in their own area (the Done shelf / the sky); the rest are "active".
 export const isDone = (p) => p.status === "done";
-export const activeProjects = () => state.projects.filter((p) => !isDone(p));
+
+// Order of the active projects everywhere (slides, chips, stars): In progress first, then
+// Ideas, then Paused. Array.sort is "stable", so inside each group the saved order is kept.
+const STATUS_ORDER = { doing: 0, idea: 1, paused: 2 };
+export const byStatus = (a, b) => (STATUS_ORDER[a.status] ?? 1) - (STATUS_ORDER[b.status] ?? 1);
+export const activeProjects = () => state.projects.filter((p) => !isDone(p)).sort(byStatus);
 export const doneProjects = () => state.projects.filter(isDone)
   .sort((a, b) => (a.doneAt || a.created).localeCompare(b.doneAt || b.created));   // oldest finish first
 

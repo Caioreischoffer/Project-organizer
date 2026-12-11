@@ -39,8 +39,10 @@ $("projectForm").onsubmit = (e) => {
     state.projects.push(p);                                            // add a new one at the end
   }
   setStatus(p, status);                                                // also stamps/removes doneAt
+  // keep this project in view: new projects, and edited ones whose status moved them
+  // (In progress always comes first, so changing the status can change its position)
   const i = activeProjects().indexOf(p);
-  if (i >= 0 && !state.editingId) state.current = i;                   // jump to the new slide
+  if (i >= 0) state.current = i;
   $("projectDialog").close();
   update();
   blip("confirm");

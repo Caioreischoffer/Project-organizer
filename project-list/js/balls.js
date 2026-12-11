@@ -4,7 +4,7 @@
 // Loaded only when the Balls view is first opened (it pulls in Three.js, ~600 KB).
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { STATUS, isDone } from "./data.js";
+import { STATUS, isDone, byStatus } from "./data.js";
 import { $, el } from "./dom.js";
 import { blip } from "./sound.js";
 
@@ -61,11 +61,15 @@ function skyLayout(n, clusterR) {
 // ===== PART 3: materials =====
 const time = { value: 0 };   // shared by every ball's shader
 
-// The hologram look from skill-brain: see-through, glowing edges (Fresnel), moving scan lines,
-// colours ADD like light. uAmount: 0 = resting, 1 = hovered (brighter).
-function hologramMaterial(color) {
+// The hologram look: see-through, glowing edges (Fresnel), colours ADD like light.
+// uAmount: 0 = resting, 1 = hovered (brighter).
+// No scan lines: on big, close spheres they became thick dark stripes that looked like a glitch.
+// Dithering: smooth dark gradients can show visible "steps" (banding) on 8-bit screens; adding a
+// tiny random value (±half a colour step) per pixel hides the steps without being visible itself.
+// `boost` > 1 makes a sphere brighter: a dim white hologram looks grey next to saturated colours.
+function hologramMaterial(color, boost = 1) {
   return new THREE.ShaderMaterial({
-    uniforms: { uTime: time, uAmount: { value: 0 }, uColor: { value: new THREE.Color(color) } },
+    uniforms: { uTime: time, uAmount: { value: 0 }, uColor: { value: new THREE.Color(color) }, uBoost: { value: boost } },
     vertexShader: `
       varying vec3 vNormal; varying vec3 vView; varying float vY;
       void main() {
@@ -77,14 +81,16 @@ function hologramMaterial(color) {
         gl_Position = projectionMatrix * view;
       }`,
     fragmentShader: `
-      uniform float uTime; uniform float uAmount; uniform vec3 uColor;
+      uniform float uTime; uniform float uAmount; uniform vec3 uColor; uniform float uBoost;
       varying vec3 vNormal; varying vec3 vView; varying float vY;
       void main() {
         float edge = 1.0 - abs(dot(normalize(vNormal), vView));   // 0 facing you, 1 at the rim
         float glow = pow(edge, 2.0);
-        float scan = 0.86 + 0.14 * sin(vY * 40.0 - uTime * 3.0);  // faint moving scan lines
-        float strength = (0.14 + glow * 1.25) * scan * (1.0 + uAmount * 0.9);
-        gl_FragColor = vec4(uColor * strength, 1.0);
+        float strength = (0.14 + glow * 1.25) * (1.0 + uAmount * 0.9);
+        vec3 color = uColor * strength * uBoost;
+        float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+        color += (noise - 0.5) / 255.0;                             // dithering against banding
+        gl_FragColor = vec4(max(color, 0.0), 1.0);
       }`,
     transparent: true,
     blending: THREE.AdditiveBlending,
@@ -93,16 +99,23 @@ function hologramMaterial(color) {
 }
 
 // A soft round light texture, drawn once on a small canvas, used as each ball's halo.
+// Drawn pixel by pixel with a smooth falloff + dithering, so the glow fades out without rings.
 function haloTexture() {
-  const c = document.createElement("canvas");
-  c.width = c.height = 128;
+  const size = 256, c = document.createElement("canvas");
+  c.width = c.height = size;
   const g = c.getContext("2d");
-  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  grad.addColorStop(0, "rgba(255,255,255,0.55)");
-  grad.addColorStop(0.35, "rgba(255,255,255,0.18)");
-  grad.addColorStop(1, "rgba(255,255,255,0)");
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 128, 128);
+  const img = g.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const d = Math.hypot(x - size / 2 + 0.5, y - size / 2 + 0.5) / (size / 2);   // 0 centre, 1 edge
+      const fall = Math.max(0, 1 - d);
+      const a = 0.5 * fall * fall * fall + Math.random() / 255;                        // smooth + dither
+      const i = (y * size + x) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
+      img.data[i + 3] = Math.min(255, a * 255);
+    }
+  }
+  g.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -115,7 +128,7 @@ const moonGeo = new THREE.SphereGeometry(0.045, 12, 8);
 const hitMat = new THREE.MeshBasicMaterial();           // never drawn (layer 1 only)
 const world = new THREE.Group();                         // balls + hitboxes
 const moonGroup = new THREE.Group();
-let ring, stars, links;
+let stars, links;
 let onOpen = () => {};
 
 export function init(stageEl, options) {
@@ -143,32 +156,38 @@ export function init(stageEl, options) {
   raycaster = new THREE.Raycaster();
   raycaster.layers.set(1);              // the "laser" only sees the invisible hitboxes
 
-  // projector ring under the cluster, like skill-brain
-  ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.985, 1, 128),
-    new THREE.MeshBasicMaterial({ color: 0x3fc8ff, transparent: true, opacity: 0.22, side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending, depthWrite: false }));
-  ring.rotation.x = -Math.PI / 2;
-
-  // faint dust in the background
-  const pts = new Float32Array(500 * 3);
-  for (let i = 0; i < 500; i++) {
-    const v = new THREE.Vector3().randomDirection().multiplyScalar(9 + Math.random() * 9);
-    pts.set([v.x, v.y, v.z], i * 3);
-  }
-  const starGeo = new THREE.BufferGeometry();
-  starGeo.setAttribute("position", new THREE.BufferAttribute(pts, 3));
-  stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0x4fd6ff, size: 0.035, transparent: true,
-    opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+  // deep-space background: many tiny far stars + a few brighter near ones
+  stars = new THREE.Group();
+  stars.add(starLayer(1800, 14, 30, 0.05, 0.75), starLayer(140, 10, 18, 0.11, 1));
 
   // constellation lines between the done stars (positions are filled in every frame)
   links = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: statusColor("done"),
     transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }));
 
-  scene.add(world, moonGroup, ring, stars, links);
+  scene.add(world, moonGroup, stars, links);
 
   new ResizeObserver(resize).observe(stage);
   listen(canvas);
+}
+
+// `count` background stars spread in a shell between `near` and `far`, each slightly tinted
+// (bluish, white or warm) and with its own brightness, like a real night sky.
+function starLayer(count, near, far, size, opacity) {
+  const pos = new Float32Array(count * 3);
+  const col = new Float32Array(count * 3);
+  const tints = [new THREE.Color(0xbfd8ff), new THREE.Color(0xffffff), new THREE.Color(0xffe2c0)];
+  const v = new THREE.Vector3();
+  for (let i = 0; i < count; i++) {
+    v.randomDirection().multiplyScalar(near + Math.random() * (far - near));
+    pos.set([v.x, v.y, v.z], i * 3);
+    const c = tints[i % 3].clone().multiplyScalar(0.35 + Math.random() * 0.65);   // random brightness
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  return new THREE.Points(geo, new THREE.PointsMaterial({ size, vertexColors: true, transparent: true,
+    opacity, blending: THREE.AdditiveBlending, depthWrite: false }));
 }
 
 function resize() {
@@ -198,7 +217,7 @@ function clear() {
 function build(projects) {
   clear();
   // active projects on the pedestal, done projects up in the sky (oldest finish first)
-  const active = projects.filter((p) => !isDone(p));
+  const active = projects.filter((p) => !isDone(p)).sort(byStatus);   // same order as the slides
   const done = projects.filter(isDone)
     .sort((a, b) => (a.doneAt || a.created).localeCompare(b.doneAt || b.created));
   clusterR = layoutRadius(active.length);
@@ -216,7 +235,7 @@ function build(projects) {
     const prev = lastHome.get(p.id);
     const from = prev && prev.distanceTo(home) > 0.01 && !reducedMotion() ? prev.clone() : null;
 
-    const mesh = new THREE.Mesh(sphereGeo, hologramMaterial(color));
+    const mesh = new THREE.Mesh(sphereGeo, hologramMaterial(color, p.status === "idea" ? 1.7 : 1));   // white ideas: brighter
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, color, transparent: true,
       opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false }));
 
@@ -238,11 +257,9 @@ function build(projects) {
   lastHome.clear();
   for (const d of balls) lastHome.set(d.p.id, d.home.clone());
 
-  ring.position.y = -(clusterR * 0.6 + MAX_R + 0.2);
-  ring.scale.setScalar(Math.max(1.3, clusterR * 0.85 + 0.5));
   links.visible = done.length > 1;
   stage.querySelector("canvas").setAttribute("aria-label",
-    `3D view: ${active.length} active projects on the pedestal and ${done.length} finished projects as stars. ` +
+    `3D view: ${active.length} active projects and ${done.length} finished projects up in the sky. ` +
     "Use the project buttons below to open one.");
 }
 
