@@ -1,9 +1,9 @@
 // views.js — switches between the Slides view and the Balls view, and builds the
 // project buttons ("chips") under the 3D stage. balls.js (and Three.js) is only
 // downloaded the first time the Balls view opens.
-import { state } from "./data.js";
+import { state, activeProjects, doneProjects, isDone } from "./data.js";
 import { $, el } from "./dom.js";
-import { goTo, openSlide } from "./slides.js";
+import { goTo, openSlide, openDoneCard } from "./slides.js";
 import { blip } from "./sound.js";
 
 const KEY = "caio-project-list-view";       // remembers the last view (not part of the project data)
@@ -34,10 +34,11 @@ function loadBalls() {
 
 // ============ the project buttons ============
 function renderChips() {
-  $("chips").replaceChildren(...state.projects.map((p) => {
+  // active projects first, then the done ones (they're the stars in the sky)
+  $("chips").replaceChildren(...[...activeProjects(), ...doneProjects()].map((p) => {
     const done = p.ideas.filter((i) => i.done).length;
     const color = `var(--${p.status in { idea: 1, doing: 1, done: 1, paused: 1 } ? p.status : "idea"})`;
-    const chip = el("button", { type: "button", className: "chip",
+    const chip = el("button", { type: "button", className: isDone(p) ? "chip is-done" : "chip",
       onclick: () => openProject(p.id),
       onfocus: () => balls?.highlight(p.id),
       onblur: () => balls?.highlight(null),
@@ -57,16 +58,19 @@ function openProject(id) {
 }
 
 function openFromBall(id) {
+  const p = state.projects.find((x) => x.id === id);
   cameFrom = id;
   blip("open");
   setView("slides", { instant: true });   // no cross-fade: the slide's own "arrive" animation plays
-  openSlide(id);
+  if (p && isDone(p)) openDoneCard(id);   // a star: show it on the Done shelf
+  else openSlide(id);
 }
 
 // ============ switching views ============
 export async function setView(name, opts = {}) {
   const apply = () => {
     current = name;
+    document.body.dataset.view = name;     // CSS: Balls = full-page 3D, no page scroll
     $("slidesView").hidden = name !== "slides";
     $("ballsView").hidden = name !== "balls";
     $("viewSlides").setAttribute("aria-pressed", String(name === "slides"));

@@ -1,7 +1,7 @@
 # Caio's Lab — Project Context
 
 > Read this first. It holds everything decided so far about **Project List** and **Personal Skill Tracker (Skill Brain)**, so any AI assistant (or future me) can continue in VS Code without the original chat.
-> Last updated: 2026-12-11 (Project List phases 0–7 finished)
+> Last updated: 2026-12-11 (Project List phases 0–7 finished; then renamed **Constellation** + improvement round)
 
 ---
 
@@ -34,6 +34,7 @@ caio-lab/
 │       ├── dom.js          ← page helpers: $, el, toast
 │       ├── slides.js       ← Slides view: draw, update(), navigation, tick animation, openSlide()
 │       ├── views.js        ← switches Slides ⇄ Balls, project buttons (chips), lazy-loads balls.js
+│       ├── menu.js         ← the "⋯" header menu (Sound, Copy backup, Restore)
 │       ├── balls.js        ← Balls view: Three.js scene (only downloaded when Balls opens)
 │       ├── spotlight.js    ← cursor glow
 │       ├── sound.js        ← Web Audio blips + mute
@@ -67,10 +68,12 @@ caio-lab/
 
 ---
 
-## 3. Project 1 — Project List
+## 3. Project 1 — Constellation (was "Project List")
 
 ### Idea
 A slide-style list where each slide is one project: name, short description, status, and **its own list of ideas**. Buttons to add projects and add ideas.
+
+**Name (decided 2026-12-11): Constellation.** Active projects float as glowing balls on the main pedestal; **finished projects rise into the sky as gold stars**, connected by lines in the order I finished them, so over time my finished work literally draws a constellation. Reopening a project brings its star back down to the pedestal. The folder is still `project-list/` and the storage key is still `caio-project-list` (renaming them would break links and saved data). Alternatives considered: Asterism, Orrery, Starmap, Polaris.
 
 ### Status: ✅ All phases of PROMPT.md done (2026-12-11)
 MVP done 2026-11-26, phases 0–2 by me with the assistant teaching, phases 3–7 finished by the assistant on 2026-12-11. Features working and tested:
@@ -87,12 +90,21 @@ MVP done 2026-11-26, phases 0–2 by me with the assistant teaching, phases 3–
 - **Sound** (Phase 5): Web Audio blips (hover, tick two-note, untick, confirm, open), rate-limited, unlock on the first click; **mute button** saved.
 - **Balls view** (Phase 6): toggle **Slides | Balls**. One hologram ball per project (colour = status, size = ideas), floating/bobbing, slow auto-rotate, drag/zoom (OrbitControls). Hover → grows + glows + name tag + **idea moons** (done = bright). Click → camera flies in → that project's slide "arrives". **← Back to balls** (or Esc) flies back out. Keyboard/phone: project buttons under the stage do the same.
 - Header says "1 project" (singular) correctly (my Phase 2 exercise, finished).
+
+**Improvement round (2026-12-11, from my own idea list):**
+- **Colours:** Idea = purple, **In progress = green**, Paused = grey, **Done = gold** (stars).
+- **Done area:** finished projects leave the slide deck and go to a **Done shelf** under the slides (with **Reopen** and Edit). Each active card has a **Mark done** button. In Balls, done projects are **stars in the sky**; when a project changes status, its ball **flies** between the pedestal and the sky (1.4 s).
+- **Full-page 3D:** the Balls view fills the whole page; the header and a bottom panel (hint, legend, project chips in one sideways-scrolling row with an edge fade) float on top. The page doesn't scroll in Balls view.
+- **Fewer buttons:** header = `Slides | Balls`, `⋯` menu (Sound ✓, Copy backup, Restore backup…), `+ New project`. Idea rows show ✎ and × only on hover/keyboard focus (always on touch screens).
+- **Edit an idea:** ✎ or double-click → input; Enter or clicking away saves, Escape cancels, empty text is ignored.
+- **Long idea lists:** the list scrolls inside the card (up to ~46% of the screen) with a thin scrollbar in the project colour, soft shadows at the top/bottom edge when there's more, and an **All / Open / Done** filter (with counts) once a project has 6+ ideas. Ticking an idea while filtered keeps it visible until the filter changes.
+- **Data:** one new **optional** field, `doneAt: "YYYY-MM-DD"`, set when a project is marked done and removed when reopened. Old data without it still works (shown as "Finished earlier").
 - All motion is off with `prefers-reduced-motion: reduce` (colour fades stay, as the motion guide recommends).
 
 ### Design system (tokens in `styles.css` §1)
-- **Colour:** `--bg #04070c`, `--surface #0a111b` (cards), `--surface-2 #0d1724` (controls/rows), `--surface-inset #060c14` (inputs), `--track`, `--dot`, `--line #1a2a3d`, `--line-strong`; text `--ink #e6f2ff`, `--ink-2 #c3d4e6`, `--dim #8ba3bd`; accents `--holo #4fd6ff`, `--on-holo`, `--danger #ff6b81`; status `--idea #b98bff`, `--doing #ffe14d`, `--done #5ee38a`, `--paused #8ba3bd` (balls.js reads these too, one source of truth).
+- **Colour:** `--bg #04070c`, `--surface #0a111b` (cards), `--surface-2 #0d1724` (controls/rows), `--surface-inset #060c14` (inputs), `--track`, `--dot`, `--line #1a2a3d`, `--line-strong`; text `--ink #e6f2ff`, `--ink-2 #c3d4e6`, `--dim #8ba3bd`; accents `--holo #4fd6ff`, `--on-holo`, `--danger #ff6b81`; status `--idea #b98bff` (purple), `--doing #5ee38a` (green), `--done #ffd166` (gold), `--paused #8ba3bd` (grey) (balls.js reads these too, one source of truth).
 - **Type:** `--font-display` Chakra Petch, `--font-body` Inter, sizes `--text-xs..lg`. **Space:** `--sp-1..8` (4px steps), `--gutter`. **Shape:** `--r-sm 8 / md 10 / lg 16 / xl 20 / pill`, `--control-h 44px`. **Motion:** `--dur-fast 150ms`, `--dur 300ms`, `--dur-slow 600ms`, `--ease-out`.
-- **Components:** button (default/primary/ghost/danger/icon), segmented toggle, status pill, progress bar, card (status bar + faint scan lines), idea row, nav dots/arrows, stage + ball tag, legend, chips, dialog, toast.
+- **Components:** button (default/primary/ghost/danger/icon), segmented toggle (+ small variant for the idea filter), popup menu, status pill, progress bar, card (status bar + faint scan lines), idea row (hover actions, inline edit), scrolling idea list, nav dots/arrows, Done shelf card, full-page stage + ball tag, floating panel, legend, chips, dialog, toast.
 - **Reduced motion rule:** motion is opted in with `@media (prefers-reduced-motion: no-preference)` nested inside the rule (no global "0.01ms" hack).
 
 ### Phased plan (from PROMPT.md) and where we are
@@ -109,7 +121,9 @@ Rules: vanilla JS (no React), Three.js 0.170 via import map for 3D, keep `localS
 | 6 | **Balls view** (Three.js): toggle Slides / Balls, ball per project (color = status, size = ideas), bobbing, hover grow + glow + label + idea moons, click → camera flies in → slide opens, "← Back to balls", hologram style, no hover flicker | ✅ done | (not committed yet) |
 | 7 | Wrap up: test desktop/phone/reduced motion/mute, fix bugs, update this file | ✅ done | (not committed yet) |
 
-**Test results (2026-12-11):** 130 automated checks, 0 failures, 0 page errors: core features (31; 30 with reduced motion), new features (28 + 28 reduced), 40-project stress test (13; frame work ≈ 0.7 ms median, 0.9 ms p90 on a software GPU, budget 16.7 ms), phone width 390 px (no horizontal overflow). Not testable automatically: how the sounds *sound* and how the motion *feels* — check by ear/eye.
+**Test results after the improvement round (2026-12-11):** 229 automated checks, 0 failures, 0 page errors: core (31 / 30 reduced), Balls (28 / 28), new features (48 / 48), 40 projects (13), phone width (3). Frame work with 40 projects on this PC's *software* renderer: 2–4 ms median (the previous version measured 1.6–2 ms under the same conditions), with spikes in *both* versions caused by the software renderer, so check real smoothness in a normal browser (DevTools → Performance).
+
+**Earlier test results (2026-12-11):** 130 automated checks, 0 failures, 0 page errors: core features (31; 30 with reduced motion), new features (28 + 28 reduced), 40-project stress test (13; frame work ≈ 0.7 ms median, 0.9 ms p90 on a software GPU, budget 16.7 ms), phone width 390 px (no horizontal overflow). Not testable automatically: how the sounds *sound* and how the motion *feels* — check by ear/eye.
 
 ### Data model
 ```js
@@ -126,13 +140,14 @@ Rules: vanilla JS (no React), Three.js 0.170 via import map for 3D, keep `localS
 ### Code map (`project-list/js/`)
 | File | What's inside | Notes |
 |---|---|---|
-| `data.js` | `STARTER`, `STATUS`, `load()`, `save()`, **`state`** `{ projects, current, editingId }`, `newId()`, `today()` | Other modules can't reassign an imported variable, so shared data lives in the `state` object (`state.projects = …` works) |
+| `data.js` | `STARTER`, `STATUS`, `load()`, `save()`, **`state`** `{ projects, current, editingId }`, `newId()`, `today()`, `isDone()`, `activeProjects()`, `doneProjects()`, `setStatus(p, status)` (stamps/removes `doneAt`); `state.current` is an index into `activeProjects()` | Other modules can't reassign an imported variable, so shared data lives in the `state` object (`state.projects = …` works) |
 | `dom.js` | `$()` get by id, `el()` create element, `toast()` | No data here |
-| `slides.js` | `slideFor(p)`, `render()`, **`update()`** (save + render), `goTo()`, `markNav()`, `animateToggle()`, `initSlides({ onEdit })` | Gets `openForm` as a **callback** from main.js (avoids a circular import) |
+| `slides.js` | `slideFor(p)`, `ideaRow()`, `startEdit()`, `filterBar()`, Done shelf (`renderShelf`, `markDone`, `reopen`), `render()`, `redraw()`, **`update()`** (save + redraw + `projects-changed` event), `goTo()`, `openSlide()`, `openDoneCard()`, `markNav()`, `animateToggle()`, `initSlides({ onEdit })` | Gets `openForm` as a **callback** from main.js (avoids a circular import). Icons are built with DOM methods (no `innerHTML`) |
+| `menu.js` | `initMenu()`, `closeMenu({ delay })` | Popover + invoker command (`commandfor`), `focusgroup="menu"` with a fallback, ArrowDown/Home/End, hover = focus, closes on outside focus |
 | `countup.js` | `countUp(node, key, to)` | A `Map` remembers the last number shown per key (`"projects"`, `"done:p1"`…) because `render()` makes new elements |
 | `main.js` | Add/edit form, delete confirm, backup/restore, mute button, hover blips, then starts sound, spotlight, slides, views | Loaded by `<script type="module">` |
 | `views.js` | `setView("slides" \| "balls")`, chips, `openFromBall()`, Esc/back handling, `loadBalls()` (dynamic `import()`) | Listens for the `projects-changed` event that `update()` dispatches, so Balls refreshes without slides.js knowing about it |
-| `balls.js` | `init()`, `show(projects, { returnFrom, keepCamera })`, `hide()`, `highlight(id)`, `flyTo(id)` | Parts: settings, layout (Fibonacci spiral), hologram shader + halo, scene, build balls, hover, moons, camera flight, show/hide, loop, mouse/touch |
+| `balls.js` | `init()`, `show(projects, { returnFrom, keepCamera })`, `hide()`, `highlight(id)`, `flyTo(id)` | Parts: settings, layout (Fibonacci spiral for the pedestal + `skyLayout` arc for done stars), hologram shader + halo, scene (+ constellation lines), build balls (remembers `lastHome` so moved balls fly), hover, moons, camera flight, show/hide, loop, mouse/touch. Pixel ratio capped at 1.5× because the canvas is full-page |
 | `spotlight.js` | `initSpotlight()` | Mouse only; one CSS update per frame |
 | `sound.js` | `initSound()`, `blip(name)`, `isMuted()`, `setMuted()` | Oscillator → gain envelope → master (low-pass) → speakers; per-sound minimum gap |
 | `texts.js` | `EMPTY_IDEAS_TEXT` | |
@@ -157,15 +172,22 @@ Rules: vanilla JS (no React), Three.js 0.170 via import map for 3D, keep `localS
 7. **Balls hover flicker avoided by design.** Hitboxes are invisible spheres on layer 1 that stay at the ball's *home* position and never grow; they're sized `radius + float range`. (Same lesson as Skill Brain: output must not feed back into input.)
 8. **Hidden views have zero width.** The deck's scroll handler and ResizeObserver would compute "slide 0" while Balls is showing; both now ignore events when `deck.clientWidth === 0`.
 9. **Smooth scroll is motion too:** `goTo()` passes `behavior: "smooth"` explicitly, which ignores the CSS reduced-motion rule, so it now checks `prefers-reduced-motion` itself.
+10. **Stale scroll reports.** On a slow device a `scrollsnapchange` can arrive while a button-started smooth scroll is still travelling, and it reported the *old* slide (the dot jumped back). Fix: `goTo()` remembers `scrollTarget`; `syncFromScroll()` ignores reports until the deck arrives, unless the user grabs the deck (pointerdown/wheel/touchstart).
+11. **Turning an animation OFF made scrolling slower.** The scroll-driven depth animation gives each card its own compositor layer, so scrolling doesn't repaint the cards. Measure before "optimizing".
+12. **Specificity again:** `.legend-note{display:none}` lost to `.legend li{display:flex}`; fixed with `.legend .legend-note`.
+13. **Computed custom properties resolve `var()`:** `getComputedStyle(el).getPropertyValue("--s")` returns `#5ee38a`, not `var(--doing)` (a wrong test expectation, not an app bug).
+14. **Measure regressions with an A/B, not memory:** a frame-time "regression" turned out to be the machine being slower that day; serving the previous commit (`git archive`) next to the new one under the same conditions showed the real difference.
 
 ### Decided next direction
 - I prefer the **"little balls" view** over slides as the main way to browse projects (Phase 6 above = Roadmap C, ✅ done; it's the default view).
 - No need to link Project List and Skill Brain for now.
 
 ### Practice exercises (for me)
-1. Easy: add a "Blocked" status in red (`STATUS` + `<select>`).
+1. Easy: add a "Blocked" status in red (`STATUS` + `<select>` + a `--blocked` token).
 2. Medium: show the idea count in each dot's tooltip (`title:` in `render()`).
-3. Harder: a search box that jumps to the first matching project (`findIndex` + `goTo`).
+3. Medium: sort the Done shelf by name instead of finish date (`doneProjects()` in data.js).
+4. Harder: a search box that jumps to the first matching project (`findIndex` + `goTo`).
+5. Harder: confetti / a particle burst in gold when I press "Mark done".
 
 ---
 
@@ -257,7 +279,8 @@ Order: **A before B** (the balls need real data). C is done, so **B can reuse `p
 - ✅ Counters that count up (`0 → 4 projects`) on load. *(Phase 2)*
 - ✅ Cursor glow / spotlight following the mouse on the dark background. *(Phase 3)*
 - Keyboard shortcuts: `N` new project, `I` focus the idea box, `/` search.
-- ✅ **Balls view:** balls float gently (bobbing), hover = grow + glow + name label, ideas orbit their project as tiny moons, click = camera flies to the ball and the slide slides in. *(Phase 6)* Still open: lines connecting related projects (needs a "related" field in the data first).
+- ✅ **Balls view:** balls float gently (bobbing), hover = grow + glow + name label, ideas orbit their project as tiny moons, click = camera flies to the ball and the slide slides in. *(Phase 6)* ✅ Lines now connect the done stars (constellation). Still open: lines connecting *related* active projects (needs a "related" field in the data first).
+- ✅ Full-page 3D, Done shelf + stars, edit idea, ⋯ menu, long-list scrolling/filter *(improvement round)*.
 - ✅ Subtle sounds with a mute button. *(Phase 5)*
 
 **Skill Brain**

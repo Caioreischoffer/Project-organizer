@@ -4,7 +4,7 @@
 // Loaded only when the Balls view is first opened (it pulls in Three.js, ~600 KB).
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { STATUS } from "./data.js";
+import { STATUS, isDone } from "./data.js";
 import { $, el } from "./dom.js";
 import { blip } from "./sound.js";
 
@@ -17,8 +17,11 @@ const BOB = 0.12;                   // how far a ball floats up/down
 const MAX_MOONS = 24;
 const EASE = 0.12;                  // hover easing: value += (target - value) * EASE
 const FLY_MS = 800;
+const MOVE_MS = 1400;               // a ball travelling between the pedestal and the sky
 
-const radiusFor = (p) => Math.min(MAX_R, MIN_R + p.ideas.length * R_PER_IDEA);
+const radiusFor = (p) => isDone(p)
+  ? Math.min(0.24, 0.13 + p.ideas.length * 0.015)   // done projects: small bright stars
+  : Math.min(MAX_R, MIN_R + p.ideas.length * R_PER_IDEA);
 
 // Status colour straight from the CSS tokens (one source of truth: styles.css)
 function statusColor(status) {
@@ -37,6 +40,21 @@ function layout(n) {
     const ring = Math.sqrt(1 - y * y);           // radius of the circle at that height
     const angle = i * 2.39996;                   // golden angle: never lines up, always spreads out
     return new THREE.Vector3(Math.cos(angle) * ring * R, y * R * 0.6, Math.sin(angle) * ring * R);
+  });
+}
+
+// The sky: done projects in a gentle zig-zag arc above and behind the pedestal,
+// like the stars of a constellation. Oldest finish on the left.
+function skyHeight(clusterR) { return clusterR * 0.6 + MAX_R + 1.2; }
+function skyLayout(n, clusterR) {
+  const y0 = skyHeight(clusterR);
+  const width = Math.max(2.5, n * 1.15);
+  return Array.from({ length: n }, (_, i) => {
+    const t = n === 1 ? 0.5 : i / (n - 1);
+    return new THREE.Vector3(
+      (t - 0.5) * width,
+      y0 + Math.sin(t * Math.PI) * 0.55 + Math.sin(i * 1.9) * 0.4,   // arc + zig-zag
+      -1.4 - Math.cos(i * 1.3) * 0.7);
   });
 }
 
@@ -97,7 +115,7 @@ const moonGeo = new THREE.SphereGeometry(0.045, 12, 8);
 const hitMat = new THREE.MeshBasicMaterial();           // never drawn (layer 1 only)
 const world = new THREE.Group();                         // balls + hitboxes
 const moonGroup = new THREE.Group();
-let ring, stars;
+let ring, stars, links;
 let onOpen = () => {};
 
 export function init(stageEl, options) {
@@ -105,7 +123,9 @@ export function init(stageEl, options) {
   onOpen = options.onOpen;
   // Throws if the browser can't make a WebGL context; views.js catches it and shows a message.
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  // The canvas fills the whole page now. On 2× screens that's 4× the pixels, so cap at 1.5×:
+  // still sharp, much less work for laptop GPUs.
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   const canvas = renderer.domElement;
   canvas.setAttribute("role", "img");   // text alternative; the project buttons below are the keyboard way in
   stage.prepend(canvas);
@@ -141,7 +161,11 @@ export function init(stageEl, options) {
   stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0x4fd6ff, size: 0.035, transparent: true,
     opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
 
-  scene.add(world, moonGroup, ring, stars);
+  // constellation lines between the done stars (positions are filled in every frame)
+  links = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: statusColor("done"),
+    transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }));
+
+  scene.add(world, moonGroup, ring, stars, links);
 
   new ResizeObserver(resize).observe(stage);
   listen(canvas);
@@ -156,8 +180,10 @@ function resize() {
 }
 
 // ===== PART 5: one ball per project =====
-let balls = [];   // { p, mesh, glow, hit, home, r, color, phase, speed, amount }
+let balls = [];   // { p, mesh, glow, hit, home, from, moveStart, r, color, phase, speed, amount, star }
 let clusterR = 0;
+let skyY = 0, doneCount = 0;
+const lastHome = new Map();   // id -> where the ball was last time, so a moved ball can fly to its new place
 
 function clear() {
   for (const d of balls) {
@@ -171,12 +197,24 @@ function clear() {
 
 function build(projects) {
   clear();
-  const spots = layout(projects.length);
-  clusterR = layoutRadius(projects.length);
-  projects.forEach((p, i) => {
+  // active projects on the pedestal, done projects up in the sky (oldest finish first)
+  const active = projects.filter((p) => !isDone(p));
+  const done = projects.filter(isDone)
+    .sort((a, b) => (a.doneAt || a.created).localeCompare(b.doneAt || b.created));
+  clusterR = layoutRadius(active.length);
+  skyY = skyHeight(clusterR);
+  doneCount = done.length;
+  const homes = new Map();
+  layout(active.length).forEach((v, i) => homes.set(active[i].id, v));
+  skyLayout(done.length, clusterR).forEach((v, i) => homes.set(done[i].id, v));
+
+  [...active, ...done].forEach((p, i) => {
     const r = radiusFor(p);
     const color = statusColor(p.status);
-    const home = spots[i];
+    const home = homes.get(p.id);
+    // Was this ball somewhere else last time (e.g. it was just finished or reopened)? Fly it over.
+    const prev = lastHome.get(p.id);
+    const from = prev && prev.distanceTo(home) > 0.01 && !reducedMotion() ? prev.clone() : null;
 
     const mesh = new THREE.Mesh(sphereGeo, hologramMaterial(color));
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, color, transparent: true,
@@ -192,20 +230,31 @@ function build(projects) {
     hit.userData.id = p.id;
 
     world.add(mesh, glow, hit);
-    balls.push({ p, mesh, glow, hit, home, r, color,
+    balls.push({ p, mesh, glow, hit, home, from, moveStart: null, r, color, star: isDone(p),
       phase: i * 1.7, speed: 0.6 + ((i * 37) % 10) / 25, amount: 0 });
   });
 
+  // remember where everything is now (and forget deleted projects)
+  lastHome.clear();
+  for (const d of balls) lastHome.set(d.p.id, d.home.clone());
+
   ring.position.y = -(clusterR * 0.6 + MAX_R + 0.2);
   ring.scale.setScalar(Math.max(1.3, clusterR * 0.85 + 0.5));
+  links.visible = done.length > 1;
   stage.querySelector("canvas").setAttribute("aria-label",
-    `3D view of ${projects.length} projects as glowing balls. Use the project buttons below to open one.`);
+    `3D view: ${active.length} active projects on the pedestal and ${done.length} finished projects as stars. ` +
+    "Use the project buttons below to open one.");
 }
 
-// where the camera sits to see the whole cluster
+// where the camera sits to see the pedestal (and the sky, if there are stars)
 function homeView() {
-  const dist = Math.max(4.2, clusterR * 2.5 + 3.2) / Math.min(1, camera.aspect * 1.1);
-  return { pos: new THREE.Vector3(0, dist * 0.32, dist), target: new THREE.Vector3(0, 0, 0) };
+  const top = doneCount ? skyY + 1 : clusterR * 0.6 + MAX_R;
+  const bottom = -(clusterR * 0.6 + MAX_R + 0.2);
+  const midY = (top + bottom) / 2;
+  const span = Math.max(top - bottom, clusterR * 2 + 1.5, doneCount * 1.15);
+  // the header and the bottom panel cover part of the page, so stand a bit farther back
+  const dist = Math.max(4.5, span * 1.45 + 2.2) / Math.min(1, camera.aspect * 1.1);
+  return { pos: new THREE.Vector3(0, midY + dist * 0.22, dist), target: new THREE.Vector3(0, midY + 0.15, 0) };
 }
 let savedView = null;   // where we were when we flew in, so "back" returns there
 
@@ -239,7 +288,8 @@ function showTag(d) {
   const t = tag();
   if (!d) { t.classList.remove("on"); return; }
   const done = d.p.ideas.filter((i) => i.done).length;
-  t.replaceChildren(d.p.title, el("small", {}, `${done}/${d.p.ideas.length} ideas`));
+  t.replaceChildren(d.star ? "★ " + d.p.title : d.p.title,
+    el("small", {}, (d.star ? "done · " : "") + `${done}/${d.p.ideas.length} ideas`));
   t.style.setProperty("--c", d.color);
   t.classList.add("on");
 }
@@ -352,6 +402,22 @@ export function hide() {
 
 // ===== PART 10: the animation loop =====
 const tmp = new THREE.Vector3();
+const tmp2 = new THREE.Vector3();
+
+// connect the stars in the order they were finished
+function updateLinks() {
+  if (!links.visible) return;
+  const pts = balls.filter((d) => d.star).flatMap((d) => [d.mesh.position.x, d.mesh.position.y, d.mesh.position.z]);
+  const geo = links.geometry;
+  const attr = geo.getAttribute("position");
+  if (!attr || attr.array.length !== pts.length) {
+    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pts), 3));
+  } else {
+    attr.array.set(pts);
+    attr.needsUpdate = true;
+  }
+  geo.computeBoundingSphere();
+}
 function loop(now) {
   if (!running) return;
   step(now);
@@ -369,16 +435,30 @@ function step(now) {
   for (const d of balls) {
     const target = d.p.id === hoveredId ? 1 : 0;
     d.amount = still ? target : d.amount + (target - d.amount) * EASE;   // the easing from the prompt
-    // gentle float: up/down + a tiny drift, each ball with its own speed and offset
-    const bob = still ? 0 : Math.sin(t * d.speed + d.phase) * BOB;
+
+    // travelling between pedestal and sky? (start time from the first frame: same clock as `now`)
+    let base = d.home;
+    if (d.from) {
+      d.moveStart ??= now;
+      const k = Math.min(Math.max((now - d.moveStart) / MOVE_MS, 0), 1);
+      base = tmp2.copy(d.from).lerp(d.home, easeInOut(k));
+      if (k >= 1) d.from = null;
+    }
+
+    // gentle float: up/down + a tiny drift, each ball with its own speed and offset (stars float less)
+    const amp = d.star ? BOB * 0.35 : BOB;
+    const bob = still ? 0 : Math.sin(t * d.speed + d.phase) * amp;
     const drift = still ? 0 : Math.sin(t * d.speed * 0.5 + d.phase) * 0.05;
-    d.mesh.position.set(d.home.x + drift, d.home.y + bob, d.home.z - drift);
+    d.mesh.position.set(base.x + drift, base.y + bob, base.z - drift);
     d.mesh.scale.setScalar(d.r * (1 + 0.28 * d.amount));             // grow
     d.mesh.material.uniforms.uAmount.value = d.amount;                // glow brighter
     d.glow.position.copy(d.mesh.position);
-    d.glow.scale.setScalar(d.r * (3 + 1.2 * d.amount));
-    d.glow.material.opacity = 0.28 + 0.5 * d.amount;
+    // stars get a bigger halo and twinkle slowly
+    const twinkle = d.star && !still ? 0.12 * Math.sin(t * 1.3 + d.phase * 2) : 0;
+    d.glow.scale.setScalar(d.r * ((d.star ? 5 : 3) + 1.2 * d.amount));
+    d.glow.material.opacity = (d.star ? 0.5 : 0.28) + twinkle + 0.5 * d.amount;
   }
+  updateLinks();
 
   for (const m of moons) {
     const a = (still ? 0 : t * m.speed) + m.offset;

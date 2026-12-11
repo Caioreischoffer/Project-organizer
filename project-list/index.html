@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#04070c">
-<title>Project List</title>
+<title>Constellation</title>
+<meta name="description" content="Caio's projects: active ones orbit the pedestal, finished ones become stars.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -22,8 +23,8 @@
 
 <header class="topbar">
   <div>
-    <p class="eyebrow">Caio's Lab · Mission board</p>
-    <h1>Project List</h1>
+    <p class="eyebrow">Caio's Lab</p>
+    <h1><svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18 9 7l6 5 5-8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="4" cy="18" r="2" fill="currentColor"/><circle cx="9" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="20" cy="4" r="2" fill="currentColor"/></svg>Constellation</h1>
     <p class="count" id="count"></p>
   </div>
   <div class="tools">
@@ -31,19 +32,20 @@
       <button type="button" id="viewSlides" aria-pressed="true">Slides</button>
       <button type="button" id="viewBalls" aria-pressed="false">Balls</button>
     </div>
-    <button type="button" class="btn icon ghost" id="muteBtn" aria-pressed="false" aria-label="Mute sounds" title="Mute sounds">
-      <svg id="iconSound" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
-      <svg id="iconMuted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/></svg>
+    <!-- "⋯" menu: the less-used tools live here (menu.js adds the keyboard behaviour) -->
+    <button type="button" class="btn icon ghost" id="menuBtn" aria-label="More options" title="More options"
+      aria-haspopup="menu" aria-expanded="false" commandfor="appMenu" command="toggle-popover">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
     </button>
-    <button type="button" class="btn ghost" id="backupBtn" title="Copy backup">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>
-      <span class="label">Copy backup</span>
-    </button>
-    <button type="button" class="btn ghost" id="restoreBtn" title="Restore">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
-      <span class="label">Restore</span>
-    </button>
-    <button type="button" class="btn primary" id="addBtn">+ Add project</button>
+    <div id="appMenu" class="menu" popover="auto">
+      <div focusgroup="menu nomemory" aria-labelledby="menuBtn">
+        <button type="button" role="menuitemcheckbox" aria-checked="true" id="soundItem">Sound</button>
+        <hr aria-hidden="true">
+        <button type="button" id="backupBtn">Copy backup</button>
+        <button type="button" id="restoreBtn">Restore backup…</button>
+      </div>
+    </div>
+    <button type="button" class="btn primary" id="addBtn">+ New project</button>
   </div>
 </header>
 
@@ -59,24 +61,33 @@
       <div class="dots" id="dots"></div>
       <button type="button" class="arrow" id="next" aria-label="Next project">→</button>
     </nav>
+
+    <!-- ===== Done shelf: finished projects, separate from the active deck ===== -->
+    <section class="shelf" id="doneShelf" aria-labelledby="doneTitle" hidden>
+      <h2 id="doneTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9Z" fill="currentColor"/></svg>Done <span class="num shelf-count" id="doneCount"></span></h2>
+      <p class="shelf-sub">Finished projects shine as stars in the Balls view. Reopen one to put it back in progress, back on the main pedestal.</p>
+      <ul class="done-list" id="doneList"></ul>
+    </section>
   </section>
 
-  <!-- ===== Balls view: one glowing 3D ball per project ===== -->
+  <!-- ===== Balls view: the 3D scene fills the whole page; the panel floats on top ===== -->
   <section id="ballsView" class="balls" aria-label="Balls view" hidden>
     <div class="stage" id="stage">
-      <p class="stage-hint" id="stageHint"><span class="hint-fine">Drag to rotate · Scroll to zoom · Click a ball to open it</span><span class="hint-touch">Drag to rotate · Pinch to zoom · Tap a ball</span></p>
       <div class="ball-tag" id="ballTag" aria-hidden="true"></div>
       <div class="stage-msg" id="stageMsg">Starting hologram…</div>
     </div>
-    <ul class="legend" aria-label="Legend">
-      <li style="--c:var(--idea)"><i></i>Idea</li>
-      <li style="--c:var(--doing)"><i></i>In progress</li>
-      <li style="--c:var(--done)"><i></i>Done</li>
-      <li style="--c:var(--paused)"><i></i>Paused</li>
-      <li>Bigger ball = more ideas · moons = ideas (bright = done)</li>
-    </ul>
-    <!-- the same projects as buttons: works with keyboard, screen readers and phones -->
-    <ul class="chips" id="chips" aria-label="Projects"></ul>
+    <div class="overlay">
+      <p class="stage-hint" id="stageHint"><span class="hint-fine">Drag to rotate · Scroll to zoom · Click a ball to open it</span><span class="hint-touch">Drag to rotate · Pinch to zoom · Tap a ball</span></p>
+      <ul class="legend" aria-label="Legend">
+        <li style="--c:var(--idea)"><i></i>Idea</li>
+        <li style="--c:var(--doing)"><i></i>In progress</li>
+        <li style="--c:var(--paused)"><i></i>Paused</li>
+        <li style="--c:var(--done)"><i class="star"></i>Done: stars in the sky</li>
+        <li class="legend-note">Bigger ball = more ideas · moons = ideas (bright = done)</li>
+      </ul>
+      <!-- the same projects as buttons: works with keyboard, screen readers and phones -->
+      <ul class="chips" id="chips" aria-label="Projects"></ul>
+    </div>
   </section>
 </main>
 

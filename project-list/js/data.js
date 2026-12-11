@@ -53,7 +53,7 @@ function load() {
 // imported object (`state.projects = []` works). That's why it lives in here.
 export const state = {
   projects: load(),
-  current: 0,        // which slide is showing
+  current: 0,        // which slide is showing (an index into activeProjects(), not into projects)
   editingId: null,   // which project the form is editing (null = a new one)
 };
 
@@ -65,3 +65,17 @@ export function save() {
 // They create data values (ids, dates), not screen elements, so they live here.
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 export const today = () => new Date().toISOString().slice(0, 10);
+
+// Done projects live in their own area (the Done shelf / the sky); the rest are "active".
+export const isDone = (p) => p.status === "done";
+export const activeProjects = () => state.projects.filter((p) => !isDone(p));
+export const doneProjects = () => state.projects.filter(isDone)
+  .sort((a, b) => (a.doneAt || a.created).localeCompare(b.doneAt || b.created));   // oldest finish first
+
+// Change a project's status. Finishing it stamps `doneAt` (an optional field: old data
+// without it still works); reopening removes it.
+export function setStatus(p, status) {
+  if (status === "done" && p.status !== "done") p.doneAt = today();
+  if (status !== "done") delete p.doneAt;
+  p.status = status;
+}

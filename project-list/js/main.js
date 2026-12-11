@@ -1,11 +1,12 @@
-// main.js — the starting point. Connects the header buttons and the pop-ups
-// (add/edit form, delete confirm, backup/restore, mute), then starts every part of the app.
-import { state, newId, today } from "./data.js";
+// main.js — the starting point. Connects the header buttons, the ⋯ menu and the pop-ups
+// (add/edit form, delete confirm, backup/restore), then starts every part of the app.
+import { state, newId, today, setStatus, activeProjects } from "./data.js";
 import { $, toast } from "./dom.js";
 import { initSlides, render, update } from "./slides.js";
 import { initViews } from "./views.js";
 import { initSpotlight } from "./spotlight.js";
 import { initSound, blip, isMuted, setMuted } from "./sound.js";
+import { initMenu, closeMenu } from "./menu.js";
 
 // ============ The add / edit form ============
 function openForm(id = null) {
@@ -26,14 +27,20 @@ $("cancelBtn").onclick = () => $("projectDialog").close();
 
 $("projectForm").onsubmit = (e) => {
   e.preventDefault();
-  const data = { title: $("fTitle").value.trim(), description: $("fDesc").value.trim(), status: $("fStatus").value };
+  const data = { title: $("fTitle").value.trim(), description: $("fDesc").value.trim() };
+  const status = $("fStatus").value;
   if (!data.title) return;
+  let p;
   if (state.editingId) {
-    Object.assign(state.projects.find((x) => x.id === state.editingId), data);   // change the existing one
+    p = state.projects.find((x) => x.id === state.editingId);
+    Object.assign(p, data);                                            // change the existing one
   } else {
-    state.projects.push({ id: newId(), created: today(), ideas: [], ...data });  // add a new one at the end
-    state.current = state.projects.length - 1;
+    p = { id: newId(), created: today(), ideas: [], status: "idea", ...data };
+    state.projects.push(p);                                            // add a new one at the end
   }
+  setStatus(p, status);                                                // also stamps/removes doneAt
+  const i = activeProjects().indexOf(p);
+  if (i >= 0 && !state.editingId) state.current = i;                   // jump to the new slide
   $("projectDialog").close();
   update();
   blip("confirm");
@@ -57,6 +64,7 @@ $("confirmYes").onclick = () => {
 
 // ============ Backup and restore ============
 $("backupBtn").onclick = async () => {
+  closeMenu();
   try {
     await navigator.clipboard.writeText(JSON.stringify(state.projects, null, 2));
     blip("confirm");
@@ -65,7 +73,7 @@ $("backupBtn").onclick = async () => {
     toast("Couldn't copy here. Try the file on your PC.");
   }
 };
-$("restoreBtn").onclick = () => { $("fBackup").value = ""; $("restoreDialog").showModal(); };
+$("restoreBtn").onclick = () => { closeMenu(); $("fBackup").value = ""; $("restoreDialog").showModal(); };
 $("restoreCancel").onclick = () => $("restoreDialog").close();
 $("restoreForm").onsubmit = (e) => {
   e.preventDefault();
@@ -83,17 +91,15 @@ $("restoreForm").onsubmit = (e) => {
   }
 };
 
-// ============ Sound: mute button + hover blips ============
-function showMute() {
-  const muted = isMuted();
-  $("muteBtn").setAttribute("aria-pressed", String(muted));   // pressed = muted; the label stays "Mute sounds"
-  $("iconSound").hidden = muted;
-  $("iconMuted").hidden = !muted;
+// ============ Sound: the "Sound" checkbox in the ⋯ menu + hover blips ============
+function showSound() {
+  $("soundItem").setAttribute("aria-checked", String(!isMuted()));   // ✓ = sound on
 }
-$("muteBtn").onclick = () => {
+$("soundItem").onclick = () => {
   setMuted(!isMuted());
-  showMute();
-  blip("confirm");   // plays only when sound was just turned ON
+  showSound();
+  blip("confirm");                // plays only when sound was just turned ON
+  closeMenu({ delay: 300 });      // let the ✓ change be seen before the menu closes
 };
 
 // a soft blip when the mouse moves onto a button (once per button, not on every pixel)
@@ -108,7 +114,8 @@ document.addEventListener("pointerover", (e) => {
 
 // ============ Start! ============
 initSound();
-showMute();
+showSound();
+initMenu();
 initSpotlight();
 initSlides({ onEdit: openForm });   // give slides.js the function its Edit buttons call
 render();
