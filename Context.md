@@ -1,7 +1,7 @@
 # Caio's Lab — Project Context
 
 > Read this first. It holds everything decided so far about **Project List** and **Personal Skill Tracker (Skill Brain)**, so any AI assistant (or future me) can continue in VS Code without the original chat.
-> Last updated: 2026-12-11 (Project List phases 0–7 finished; then renamed **Constellation** + improvement round)
+> Last updated: 2026-12-11 (Constellation finished; **Skill Brain rebuilt**: code-generated hologram brain, editable fields, constellations of topics, starter roadmap)
 
 ---
 
@@ -40,10 +40,20 @@ caio-lab/
 │       ├── sound.js        ← Web Audio blips + mute
 │       ├── countup.js      ← animated numbers (count-up)
 │       └── texts.js        ← UI text constants (my exercise)
-└── skill-brain/
-    ├── index.html          ← Skill Brain viewer (Three.js)
-    ├── brain.json          ← the 3D brain model (glTF stored as JSON, ~8 MB)
-    └── make_brain.py       ← Blender Python script that generates the brain model
+└── skill-brain/            ← rebuilt 2026-12-11 (see §4)
+    ├── index.html          ← full-page 3D stage, title, ⋯ menu, panel, dialogs + Three.js import map
+    ├── styles.css          ← same tokens/look as Constellation
+    ├── js/
+    │   ├── main.js         ← starts everything; navigation, editing, backup/restore/reset; loads scene.js separately
+    │   ├── data.js         ← the skill tree: load/save, % roll-up, find/pathTo, add/rename/remove/setLevel/addField
+    │   ├── roadmap.js      ← the STARTER roadmap (5 fields, hard + soft skills, my progress pre-marked)
+    │   ├── panel.js        ← the side panel (breadcrumb, %, topics, level switch, add/rename/delete)
+    │   ├── scene.js        ← Three.js: hologram brain, field regions, constellations of topic stars, labels
+    │   ├── brain-model.js  ← builds the brain shape in code (noise folds, cerebellum, brainstem, region anchors)
+    │   ├── menu.js         ← ⋯ menu (copied from Constellation)
+    │   └── dom.js          ← $, el, toast, reducedMotion
+    ├── brain.json          ← OLD Blender model (8 MB), no longer used
+    └── make_brain.py       ← OLD Blender script, no longer used
 ```
 
 ### Git / GitHub
@@ -56,11 +66,8 @@ caio-lab/
   - Extra `localStorage` keys (separate from the project data): `caio-project-list-view` (slides/balls), `caio-project-list-muted` ("1"/"0").
   - ⚠️ `localStorage` is per address: data saved under `file://` is not visible on Live Server (`http://127.0.0.1:5500`). To move it: open the old single-file version (`git show 93253c4:project-list/index.html > old.html`, double-click it) → Copy backup → Restore in the Live Server version.
   - Tip: turn on VS Code **File → Auto Save** (unsaved files caused confusion several times).
-- **Skill Brain:** it loads `brain.json` with `fetch()`, which browsers **block on `file://`**. Run a local server:
-  - VS Code extension **Live Server** → right-click `index.html` → "Open with Live Server", **or**
-  - terminal: `npx serve skill-brain` (or `python -m http.server` inside `skill-brain/`).
-- **Rebuild the brain model:** Blender → Scripting tab → open `make_brain.py` → Run. Or: `blender --background --python make_brain.py -- brain.glb`.
-  - Exports `brain.glb`. The viewer reads `brain.json` (a GLB converted to JSON because the online host doesn't serve `.glb`). For local use you can switch the viewer back to `GLTFLoader.load("./brain.glb")`, which is simpler.
+- **Skill Brain:** ES modules too, so **Live Server** → right-click `skill-brain/index.html` → "Open with Live Server". The brain is generated in code; no Blender and no `brain.json` needed. The 3D needs internet the first time (Three.js from jsDelivr); without it (or without WebGL) the panel still works as a full 2D roadmap.
+  - Saved in `localStorage` key `caio-skill-brain` (the starter roadmap is saved on the first visit).
 
 ### Online versions (private to me, hosted on claude.ai)
 - Skill Brain: https://claude.ai/artifact/TPM6yWUuiaJTjZQPwBcmxZ
@@ -201,67 +208,70 @@ Rules: vanilla JS (no React), Three.js 0.170 via import map for 3D, keep `localS
 
 ---
 
-## 4. Project 2 — Personal Skill Tracker (Skill Brain)
+## 4. Project 2 — Skill Brain (Personal Skill Tracker)
 
 ### Idea
-My life goal is broad knowledge in many fields. A **3D hologram brain** shows big fields as brain regions. Hover a region → it pops out, lights up in its color, shows its name and %. A flashcard panel on the left shows the field, its % and its sub-fields with progress bars. Every level (big, medium, small fields) has a **% out of 100**.
+My life goal is broad knowledge in many fields. Skill Brain is **the map of everything I want to study**: a glowing 3D hologram brain where each region is a big **field** (Business, Technology…). Opening a field turns it into a **constellation**: the field in the centre, its topics as stars around it, joined by lines. Each star opens into its own sub-topics (Technology → Software → Web development → HTML…), as deep as I want. Every topic has a **% out of 100** that rolls up the tree. It covers **hard and soft skills**, and fields I want to study in the future can be added.
 
-### Key decision: how % works (decided)
-- **Smallest items have milestones** (`done / total`) → % = done ÷ total.
-- **Parents are computed automatically** = average of their children (recursion).
-- **100% = "I finished my current roadmap for this field"**, not "I know everything". Adding new milestones lowers the %, which is honest: learning is forever.
-- Future idea: `evidence` on milestones (link to a certificate, repo or course badge).
+### Status: ✅ Rebuilt 2026-12-11 (built by the assistant, my decisions)
+Decisions (asked 2026-12-11): **editable fields** (add my own; the brain splits into as many regions), **3 progress levels**, **starter roadmaps filled in**, **built for me**.
+- **New brain, generated in code** (`brain-model.js`), styled after my reference image (dark glowing blue hologram with bright fold outlines). Two hemispheres from stretched spheres (flat inner wall, flatter bottom, lower temporal lobe, tapering back), wide rounded **noise folds** + the big anatomical grooves (Sylvian fissure, central sulcus), cerebellum with fine horizontal folds, soft tapered brainstem. The old Blender model looked wrong ("like a nut sack"), so `brain.json` / `make_brain.py` are no longer used.
+- **Look:** Fresnel edge glow + glowing groove lines (`aGroove`), additive, double-sided (layered hologram), dithered (no banding), pure black space with a starfield.
+- **Regions:** one per field, computed **per pixel** in the shader (nearest of up to 10 anchor directions, mirrored so each region covers both halves: frontal, parietal, temporal, occipital, cerebellum, then more). Hover a region (or its label) → it lights up in the field colour; click → opens the field. Labels show each field's name + %.
+- **Star mode:** the brain moves far back and fades; the open topic is a bright centre star with its children on a ring (two rings if more than 10), joined by lines. Star size = how much is inside it; brightness/glow = %. Labels are real **buttons** (keyboard + screen readers); leaf labels show the level dot + "Learning · 50%". Clicking a branch star opens it; clicking a leaf star selects its row in the panel.
+- **Panel (left; bottom sheet on phones):** breadcrumb (Brain › Technology › Software), description, big %, counts (mastered / learning / to start), topic rows (branches open with ›; leaves get a **Not started / Learning / Mastered** switch), add / rename (✎) / delete (× with confirm), "+ Add field" (up to 10, an unused colour is picked). Opening a leaf shows "Break it down": add sub-topics and it becomes a branch.
+- **Navigation:** Esc / "← Back" = one level up (first clears a selected leaf); breadcrumb jumps anywhere.
+- **⋯ menu:** Copy backup, Restore backup…, Reset to starter roadmap… (with confirm).
+- The 3D loads **separately**: without WebGL/internet the panel is a full 2D roadmap.
+- The camera centres the 3D in the free area next to the panel (`setViewOffset`), and stands farther back on narrow screens; labels never leave the screen.
 
-### Regions → fields (decided, can add more later)
-| Brain region | Field | Color | Sub-fields so far |
-|---|---|---|---|
-| Frontal | Business | `#ffa23a` | Finances, Entrepreneurship |
-| Parietal | Technology | `#ffe14d` | Programming (HTML, CSS, Programming logic), AI |
-| Temporal | Society | `#5ee38a` | Politics, Geopolitics, Geography |
-| Occipital | Science | `#b98bff` | Space |
-| Cerebellum | Health | `#ff6b81` | Nutrition, Muscles |
+### Key decision: how % works
+- Leaves have a **level**: 0 = Not started (0%), 1 = Learning (50%), 2 = Mastered (100%).
+- **Parents = average of their children** (recursion, `percent(node)` in data.js). A branch with no children = 0%.
+- **100% = "I finished my current roadmap for this field"**, not "I know everything". Adding topics lowers the %, which is honest: learning is forever.
+- Future idea: `evidence` on topics (link to a certificate, repo or course badge).
 
-Percentages in the viewer are **sample values** for now.
+### Starter roadmap (`roadmap.js`, ~210 topics, all editable)
+| Field | Colour | Top-level topics |
+|---|---|---|
+| Business | `#ffa23a` | Finance, Entrepreneurship, Marketing, Sales, Management & strategy, Economics, Soft skills |
+| Technology | `#ffe14d` | Software (fundamentals, web, back end, databases, 3D, UI/UX, mobile, DevOps, engineering, security), Artificial intelligence, Data, Hardware, Emerging tech, Soft skills |
+| Society | `#5ee38a` | Politics, Geopolitics, Geography, History, Philosophy & ethics, Psychology, Languages, Culture & arts |
+| Science | `#b98bff` | Mathematics, Physics, Space, Chemistry, Biology, Earth science, Scientific method |
+| Health | `#ff6b81` | Nutrition, Muscles & fitness, Sleep & recovery, Mental health, Body knowledge, Lifestyle |
 
-### Data model
+Pre-marked: HTML = Mastered; Learning = CSS, JavaScript, TypeScript, Next.js, Python, Django, SQLite, Programming logic, Git & GitHub, Figma, Three.js, Blender, Using AI tools. The Technology description comes from the definition I pasted (software = intangible, hardware = tangible).
+
+### Data model (`localStorage` key `caio-skill-brain`: an array of fields)
 ```ts
 type SkillNode = {
+  id: string;
   name: string;
-  done?: number;      // leaf only
-  total?: number;     // leaf only
+  note?: string;          // short description
+  color?: string;         // fields only
+  level?: 0 | 1 | 2;      // leaves only (ignored once it has children)
   children?: SkillNode[];
-  // future: id, parentId, milestones: { text, done, evidence? }[]
 };
 ```
 
-### Status: ✅ Viewer v1 done (2026-11-26)
-- Brain modeled after my reference image (thick rounded folds, deep grooves, striped cerebellum), generated by `make_brain.py`.
-- Split into 5 clickable objects named `region_frontal`, `region_parietal`, `region_temporal`, `region_occipital`, `region_cerebellum` (+ `stem`, decoration only).
-- **Sci-fi hologram** look (custom shader): see-through, glowing edges (Fresnel), moving scan lines, a sweeping light band, additive blending, projector ring under the brain.
-- Drag to rotate, scroll to zoom, slow auto-rotate when idle.
-- Hover → region pops out along its direction, changes to its field color, floating name tag + %; click pins it. Field buttons for phones.
-
-### Tech
-- **Three.js 0.170** (ES modules from jsDelivr via an import map), **OrbitControls**, **GLTFLoader**, **three-mesh-bvh 0.8.3** (fast mouse picking).
-- **Blender 5.x Python (`bpy`)** to generate the model. In the script: subdivided spheres, per-vertex noise (`abs(noise)` + `sqrt` → round folds and thin grooves), anatomical grooves (Sylvian fissure, central sulcus), regions split by `region_of(point)` rules, Decimate to reduce triangles.
-
-### Code map (`skill-brain/index.html`)
-| Part | What it does |
+### Code map (`skill-brain/js/`)
+| File | What's inside |
 |---|---|
-| 1 `FIELDS` | The skill tree per region |
-| 2 `percent(node)` | Recursive roll-up |
-| 3 `showCard(key)` | Fills the left flashcard panel (uses `textContent`, safe) |
-| 4 scene | Scene, camera, renderer, lights, OrbitControls, resize |
-| 5 `hologramMaterial()` | Custom shader: Fresnel edges, scan lines, sweep, field-color blend (`uAmount`) |
-| 6 `loadBrain()` | Fetch `brain.json` → rebuild GLB in memory → `loader.parse`; set pop direction per region |
-| 7 raycasting | Mouse "laser" against **invisible hitboxes on layer 1** |
-| 8 `frame()` | Animation loop: easing `amount += (target - amount) * 0.12`, name tag position |
+| `data.js` | `state { fields, path, selected }`, `load/save`, `percent`, `brainPercent`, `leafCount`, `find`, `pathTo`, `pathNodes/currentNode/currentField`, `setLevel`, `rename`, `addChild`, `addField`, `remove`, `resetToStarter` |
+| `roadmap.js` | `STARTER_FIELDS` built with a tiny helper `t(name, children | level, note)` |
+| `brain-model.js` | Perlin `noise`, settings (FOLD_FREQ, FOLD_DEPTH, GROOVE_W, FOLD_ROUND, WIGGLE, SEGMENTS), `ANCHORS` + `regionOf` + `anchorPoint`, `hemisphere`, `cerebellum`, `brainstem`, `buildBrain` |
+| `scene.js` | brain shader (per-pixel regions), star shader, dithered halo, starfield, `init`, `resize` (view offset + distance), `sync` (rebuild when the view/data changes), `buildSky`, labels, picking, loop |
+| `panel.js` | `render` (brain level / node level), level switch, inline rename, rows, add form, `focusTitle`, `focusRow`, `countAll` |
+| `main.js` | `refresh` / `update`, `nav` (home, open, select, back), `edit` (setLevel, add, addField, rename, remove + confirm), Esc, menu actions, loads `scene.js` with `import()` |
 
 ### Bugs we hit and lessons
-1. **Blender script took 10+ min.** Reading `v.normal` after moving vertices made Blender recompute all normals every time. Fix: read all normals once first. *Lesson: watch for heavy work hidden inside loops.*
-2. **Hover flicker.** A popped-out region moved away from the cursor, so the cursor hit another region, which popped out, and so on. Fix: raycast against invisible, never-moving copies (layer 1). *Lesson: when something flickers, look for output feeding back into input.*
-3. **`.glb` not served by the host** → stored as JSON + rebuilt in memory. Draco compression was skipped (needs a third-party decoder file).
-4. Region borders are straight lines (fine for now; could be curved later).
+1. *(v1)* **Blender script took 10+ min**: reading `v.normal` after moving vertices recomputed all normals each time. *Lesson: watch for heavy work hidden inside loops.*
+2. *(v1)* **Hover flicker** from regions popping out under the mouse. v2 avoids it by design: the brain never moves under the cursor; picking uses simple invisible ellipsoids on layer 1.
+3. **Jagged "electric" fold edges**: a `sqrt` fold profile made sharp creases. Fix: a smooth dip (`1 - smoothstep`, squared): round tops AND round groove bottoms.
+4. **Stair-step region borders**: one region per vertex follows the triangles. Fix: compute the region per pixel in the fragment shader.
+5. **"null" showing in the panel**: `replaceChildren(..., null)` prints "null". Fix: a `fill()` helper that skips empty parts.
+6. **Performance**: ~130k double-sided additive triangles ran at ~5 fps in headless software rendering; lowering the mesh detail (the folds are wide now) gave ~13 fps there, with the same look. Real GPUs are much faster.
+7. **Phone framing**: a side view of a brain is ~1.5× wider than tall; the free area on a phone is the strip between the title and the bottom sheet. Camera distance and the star ring now adapt to that area.
 
 ---
 
@@ -269,13 +279,13 @@ type SkillNode = {
 
 | # | Step | Done when… | Target |
 |---|---|---|---|
-| A | **Skill Tracker editable** | I can add fields and milestones in the app, tick them, see % update up the tree, data saved in `localStorage` | ~1 week |
-| B | **Skill Brain "small balls"** | Click a lobe → camera flies in, rest fades → sub-fields orbit as glowing balls (size = field size, brightness = %) → click a ball to go deeper → "← back" button | ~1–2 weeks |
+| A | ✅ **Skill Tracker editable** (done 2026-12-11) | I can add fields and topics in the app, set levels, see % update up the tree, data saved in `localStorage` | done |
+| B | ✅ **Skill Brain "small stars"** (done 2026-12-11) | Click a region → the brain moves back and fades → topics appear as a constellation of stars (size = how much is inside, glow = %) → click a star to go deeper → "← Back" / Esc | done |
 | C | ✅ **Project List "small balls" view** (= Phase 6 of PROMPT.md, done 2026-12-11) | Projects as floating 3D balls (color = status), zoom with the mouse, click a ball → its slide opens. Slides stay as the detail view | done |
 | D | Animation polish | Ideas from §6 below, one at a time | ongoing |
 | E | Optional: move to **Next.js + TypeScript + React Three Fiber**; later **Supabase** if I want sync across devices | — | later |
 
-Order: **A before B** (the balls need real data). C is done, so **B can reuse `project-list/js/balls.js`** (layout, hologram shader + halo, hover with fixed hitboxes, moons, camera flight). **Next up: A (Skill Tracker editable).**
+A, B and C are done. Possible next steps: D (polish, e.g. a camera fly-in to the clicked region, sounds like Constellation, a "focus" topic list of what I'm learning now), `evidence` links on topics, and E (Next.js / Supabase sync between PC and phone).
 
 ---
 
