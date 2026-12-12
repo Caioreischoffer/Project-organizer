@@ -1,7 +1,7 @@
 # Caio's Lab — Project Context
 
 > Read this first. It holds everything decided so far about **Project List** and **Personal Skill Tracker (Skill Brain)**, so any AI assistant (or future me) can continue in VS Code without the original chat.
-> Last updated: 2026-12-11 (Constellation finished; **Skill Brain rebuilt**: particle brain of glowing triangles (one per sub-skill) on my Blender shape, editable fields, constellations of topics, starter roadmap)
+> Last updated: 2026-12-12 (Constellation finished; **Skill Brain rebuilt**: my Blender brain with my hologram.js look, hover = field colour, editable fields, constellations of topics, starter roadmap; later: dive-into-the-brain transition, path card with Back/Forward, "+ New field")
 
 ---
 
@@ -47,8 +47,8 @@ caio-lab/
     │   ├── main.js         ← starts everything; navigation, editing, backup/restore/reset; loads scene.js separately
     │   ├── data.js         ← the skill tree: load/save, % roll-up, find/pathTo, add/rename/remove/setLevel/addField
     │   ├── roadmap.js      ← the STARTER roadmap (5 fields, hard + soft skills, my progress pre-marked)
-    │   ├── panel.js        ← the side panel (breadcrumb, %, topics, level switch, add/rename/delete)
-    │   ├── scene.js        ← Three.js: particle brain (triangles), sub-skill triangles, constellations of topic stars, labels
+    │   ├── panel.js        ← the side panel (progress path, Back/Forward, %, topics, level switch, add/rename/delete)
+    │   ├── scene.js        ← Three.js: hologram brain (hologram.js look), field regions, constellations of topic stars, labels
     │   ├── brain-model.js  ← region anchors + the BACKUP brain built in code (used only if brain.glb can't load)
     │   ├── menu.js         ← ⋯ menu (copied from Constellation)
     │   └── dom.js          ← $, el, toast, reducedMotion
@@ -219,16 +219,21 @@ My life goal is broad knowledge in many fields. Skill Brain is **the map of ever
 Decisions (asked 2026-12-11): **editable fields** (add my own; the brain splits into as many regions), **3 progress levels**, **starter roadmaps filled in**, **built for me**.
 - **New brain, generated in code** (`brain-model.js`), styled after my reference image (dark glowing blue hologram with bright fold outlines). Two hemispheres from stretched spheres (flat inner wall, flatter bottom, lower temporal lobe, tapering back), wide rounded **noise folds** + the big anatomical grooves (Sylvian fissure, central sulcus), cerebellum with fine horizontal folds, soft tapered brainstem. The old Blender model looked wrong ("like a nut sack"), so `brain.json` / `make_brain.py` are no longer used.
 - **Now my own Blender brain (2026-12-11, later):** `scene.js` loads `brain.glb` (exported headless from `3D Brain Hologram.blend`: hemispheres, cerebellum, brainstem, with the `Sulci` attribute as vertex colour). The code-generated brain stays as a backup if the file fails to load.
-- **Particle brain (2026-12-11, latest; replaced the MAT_Hologram look):** style inspired by a "constellation floating on black velvet" reference: the brain is a cloud of small **outlined triangles** on pure black (`makeParticleMaterial`, one `THREE.Points` per kind, triangle drawn in the fragment shader with a signed-distance function).
-  - **Shape:** ~7000 triangles (4500 on phones) sampled over my Blender mesh (`MeshSurfaceSampler`, seeded so it's the same every visit), some pushed slightly inside for depth, brighter along the grooves (Sulci). Each is coloured by the **field region** it sits in (worked out in the shader, so a new field recolours the brain live); the brainstem is soft violet.
-  - **One bigger triangle per sub-skill** (every leaf topic), placed inside its field's region. Each top-level topic (Software, AI, Data…) gets its own patch in a slightly different shade, so topics stay visibly separated. Level: dim outline = not started, brighter = learning, **filled + glowing** = mastered (bloom).
-  - **Hover** a sub-skill triangle → name tag (name · level · field); **click** → opens its topic in the panel and selects it (`nav.reveal`).
-  - Triangles drift, spin and twinkle slowly (frozen with reduced motion). Faint triangles in the field colours drift through space around it.
-  - Rendering: HDR buffer → bloom (strength 0.55 / radius 0.4 / threshold 2.4, so only mastered skills and bright spots glow) → AgX once (`OutputPass`).
-- **Regions:** one per field, computed **per pixel** in the shader (nearest of up to 10 anchor directions, mirrored so each region covers both halves: frontal, parietal, temporal, occipital, cerebellum, then more). Hover a region (or its label) → it lights up in the field colour; click → opens the field. Labels show each field's name + %.
-- **Star mode:** the brain moves far back and fades; the open topic is a bright centre star with its children on a ring (two rings if more than 10), joined by lines. Star size = how much is inside it; brightness/glow = %. Labels are real **buttons** (keyboard + screen readers); leaf labels show the level dot + "Learning · 50%". Clicking a branch star opens it; clicking a leaf star selects its row in the panel.
-- **Panel (left; bottom sheet on phones):** breadcrumb (Brain › Technology › Software), description, big %, counts (mastered / learning / to start), topic rows (branches open with ›; leaves get a **Not started / Learning / Mastered** switch), add / rename (✎) / delete (× with confirm), "+ Add field" (up to 10, an unused colour is picked). Opening a leaf shows "Break it down": add sub-topics and it becomes a branch.
-- **Navigation:** Esc / "← Back" = one level up (first clears a selected leaf); breadcrumb jumps anywhere.
+- **Look = my `hologram.js` ("Brain Hologram"), ported into `scene.js` (2026-12-12):** the same shader as `createBrainHologram()`: blue body `#1e7bff`, violet Fresnel rim `#b46bff`, glowing sulci lines `#bff4ff`, **neural pulses** running through the folds, a slow **scan band**, far side dimmed to 22%, additive (One/One) blending. Plus ~5000 cyan **sparkles** on the surface (3000 on phones), cyan **dust** and 14 warm orange **sparks** around it, a gentle hover bob, navy background `#020814`, bloom (0.55 / 0.4 / threshold 0.4), plain sRGB output (no AgX). `hologram.js` itself is untouched (it expects `brain-draco.glb`; the app uses `brain.glb`, same meshes).
+  - Added for the app: the region under the mouse (or its label) turns its **field colour**: body, rim and lines.
+  - Tried and dropped the same day: a particle brain of outlined triangles (one per sub-skill), first in field colours, then in hologram colours. It felt strange; I preferred the solid hologram.
+- **Regions:** one per field, computed **per pixel** in the shader (nearest of up to 10 anchor directions, mirrored so each region covers both halves: frontal, parietal, temporal, occipital, cerebellum, then more). Hover a region (or its label) → it lights up in the field colour; click → opens the field. Labels show only the field's **name** (the % lives on the card); as the brain turns they **glide** from one side of their region to the other and fade on the far side, instead of jumping.
+- **"Going into the brain" (2026-12-12):** clicking a region, a field label, a star or a row flies the camera **into** the clicked spot (0.55 s, ease-in) while the old view fades, then the new view appears and the camera keeps moving forward onto it from deeper (0.8 s, ease-out), so it reads as one flight. Going back is the reverse: pull out, then come out of the brain/star. Reduced motion = instant swap.
+- **Star mode:** the brain moves far back and fades; the open topic is a bright centre star with its children on a ring (two rings if more than 10), joined by lines. Star size = how much is inside it; brightness/glow = %. Labels are real **buttons** (keyboard + screen readers); leaf labels show the level dot + "Learning · 50%". Clicking any star dives into it: a branch opens its constellation, a leaf opens its **study page**.
+- **Study page (2026-12-12)** — a topic with no sub-topics is a "study place": a full page that fades in over the dimmed sky after the dive (the left card steps aside). Header: ← Back · path (Brain › Technology › … › CSS) · Forward →. Then the level switch, "x of y roadmap items done", and a nudge ("Every step is ticked. Mark it as Mastered") when ticks and level disagree.
+  - **Roadmap, roadmap.sh style:** big **steps** on a glowing line down the middle, small **items** branching left/right on dashed arms; click an item to tick it (✓ + strike-through); a step whose items are all ticked fills with the field colour. "Edit roadmap" adds/removes steps and items. Phones: one column, line on the left, items in reading order.
+  - **Tips** (add/remove) and **My notes** (a textarea that saves itself 0.4 s after I stop typing, without redrawing, so the cursor never jumps).
+  - **"Too big? Break it down"**: adding a sub-topic turns it into a branch (its own constellation).
+  - **Starters** (`study-starters.js`): roadmaps + tips for the 14 topics I'm learning/mastered (HTML, CSS, JavaScript, TypeScript, Next.js, Python, Django, SQLite, Programming logic, Git & GitHub, Figma, Three.js, Blender, Using AI tools), matched by name. Shown until my first change, which copies it into `node.study`; every other topic starts empty with "Start a roadmap".
+  - Leaf rows in the panel open the study page when clicked anywhere (not just the › arrow); the level switch stays on the row.
+- **Panel = the progress path (left; bottom sheet on phones):** no background, just a glowing light-blue outline (`--card-line: #C8D9E3`). On top, a **vertical path** Brain → Business → Finance showing how deep I am, dots and connectors lit in the **field colour** (Society = green); earlier steps are clickable. Then **← Back / Forward →**, description, big %, counts (mastered / learning / to start), topic rows (branches open with ›; leaves get a **Not started / Learning / Mastered** switch), add / rename (✎) / delete (× with confirm).
+- **"+ New field"** (top right, next to ⋯; a square "+" on phones): opens a small dialog; the new field gets an unused colour and its own brain region (up to 10).
+- **Navigation:** Back / Esc = one level up (from a study page: back to its constellation). **Forward** works like a browser: it redoes the levels I just backed out of, and is cleared when I open something new. The old "Drag to rotate…" hint bar is gone.
 - **⋯ menu:** Copy backup, Restore backup…, Reset to starter roadmap… (with confirm).
 - The 3D loads **separately**: without WebGL/internet the panel is a full 2D roadmap.
 - The camera centres the 3D in the free area next to the panel (`setViewOffset`), and stands farther back on narrow screens; labels never leave the screen.
@@ -259,18 +264,25 @@ type SkillNode = {
   color?: string;         // fields only
   level?: 0 | 1 | 2;      // leaves only (ignored once it has children)
   children?: SkillNode[];
+  study?: {               // leaves: the study page (only stored after my first change)
+    steps: { title: string; items: { text: string; done: boolean }[] }[];
+    tips: string[];
+    notes: string;
+  };
 };
 ```
 
 ### Code map (`skill-brain/js/`)
 | File | What's inside |
 |---|---|
-| `data.js` | `state { fields, path, selected }`, `load/save`, `percent`, `brainPercent`, `leafCount`, `find`, `pathTo`, `pathNodes/currentNode/currentField`, `setLevel`, `rename`, `addChild`, `addField`, `remove`, `resetToStarter` |
+| `data.js` | `state { fields, path, selected }`, `load/save`, `percent`, `brainPercent`, `leafCount`, `find`, `pathTo`, `pathNodes/currentNode/currentField`, `setLevel`, `rename`, `addChild`, `addField`, `remove`, `resetToStarter`, `studyOf` / `editStudy` / `studyProgress` |
+| `study-starters.js` | `STUDY_STARTERS`: starter roadmap steps + tips by topic name, written with `step(title, "a \| b \| c")` |
+| `study.js` | the study page: `render` (header, roadmap, tips, notes, break it down), edit mode, quiet notes saving, focus kept across redraws (`data-key`) |
 | `roadmap.js` | `STARTER_FIELDS` built with a tiny helper `t(name, children | level, note)` |
 | `brain-model.js` | Perlin `noise`, settings (FOLD_FREQ, FOLD_DEPTH, GROOVE_W, FOLD_ROUND, WIGGLE, SEGMENTS), `ANCHORS` + `regionOf` + `anchorPoint`, `hemisphere`, `cerebellum`, `brainstem`, `buildBrain` |
-| `scene.js` | triangle particle shader (brain shape / sub-skills / dust, per-point regions), `makeBrainParticles`, `buildSkills`, `pickSkill` + name tag, star shader, dithered halo, starfield, `init`, `resize` (view offset + distance), `sync` (rebuild when the view/data changes), `buildSky`, labels, picking, loop |
-| `panel.js` | `render` (brain level / node level), level switch, inline rename, rows, add form, `focusTitle`, `focusRow`, `countAll` |
-| `main.js` | `refresh` / `update`, `nav` (home, open, select, back), `edit` (setLevel, add, addField, rename, remove + confirm), Esc, menu actions, loads `scene.js` with `import()` |
+| `scene.js` | hologram shader ported from hologram.js (per-pixel regions + hover colour), sparkles/dust/sparks (`makePointsMaterial`, `makeSparkles`, `makeDust`), star shader, dithered halo, starfield, `init`, `resize` (view offset + distance), `sync` (rebuild when the view/data changes), dive transition (`focusFor`, `startDive`, `finishSwap`, `animateDive`), `buildSky`, labels, picking, loop |
+| `panel.js` | `render` (brain level / node level), progress path + Back/Forward, level switch, inline rename, rows, add form, `focusTitle`, `focusRow`, `countAll` |
+| `main.js` | `refresh` / `update`, `nav` (home, open, back, forward + `forwardStack`), `edit` (setLevel, add, addField, rename, remove + confirm, study), New field dialog, Esc, menu actions, loads `scene.js` with `import()` |
 
 ### Bugs we hit and lessons
 1. *(v1)* **Blender script took 10+ min**: reading `v.normal` after moving vertices recomputed all normals each time. *Lesson: watch for heavy work hidden inside loops.*
@@ -283,8 +295,9 @@ type SkillNode = {
 8. **Web brain too bright/blue vs Blender**: tone mapping each transparent layer separately lifted every faint layer. Fix: render the whole scene in linear HDR and apply AgX **once** at the end (EffectComposer + OutputPass), like Blender. *Lesson: tone mapping belongs to the final image, not to each surface.*
 9. **Bloom turned the whole screen grey**: the hologram's light is HDR (lines/edges reach ~4), so a threshold of 0.55 made almost everything glow. Fix: threshold 2.4. *Lesson: in HDR, "bright" means above 1.*
 10. **Clicks on the brain's edge missed**: the invisible click ellipsoids were smaller than the Blender mesh near its outline. Fix: made them 10% bigger.
-11. **Particle brain still visible when "faded"**: thousands of tiny overlapping triangles add up, and AgX lifts very dark light, so the star-mode fade needed to be much lower (0.012) than for the hologram (0.05). Also: headless screenshots at ~4 fps don't show the end of an ease; check the end state with reduced motion (instant).
-12. **Name tag counted as a star**: the sub-skill name tag reused the `star-label` class and broke a test that counts stars. Fix: its own class (`skill-tip`). *Lesson: classes used by tests/queries are part of the meaning, not just styling.*
+11. **I rebuilt the look from the wrong source**: I matched the .blend's MAT_Hologram, but my real "Brain Hologram" was `hologram.js` (empty when I first looked, filled in later). *Lesson: when the user names a source ("Brain Hologram"), re-check that file before rebuilding from another one.*
+12. **Level changes didn't show on the stars right after a dive**: `sync` skipped rebuilding while any flight was running, and nothing rebuilt it after. Fix: only the flight's first half has no stars, and that half builds fresh anyway, so always rebuild when there are stars. *Lesson: "skip while animating" needs a "catch up after", or it shouldn't skip.*
+13. **Notes vs redraws**: the page redraws on every change (tick, add tip), which would rebuild the notes box and drop text typed in the last 0.4 s. Fix: any waiting notes are saved first, at the start of every redraw. Also `Object.assign(el, { dataset: {} })` throws in a module (dataset is read-only); set `el.dataset.key` instead.
 
 ---
 

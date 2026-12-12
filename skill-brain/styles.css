@@ -7,7 +7,7 @@
 /* ============ 1. TOKENS (same names as Constellation) ============ */
 :root{
   color-scheme:dark;
-  --bg:#000;
+  --bg:#020814;                       /* deep navy, same as hologram.js */
   --surface:#0a111b; --surface-2:#0d1724; --surface-inset:#060c14;
   --glass:rgba(4,9,16,.78);
   --track:#16243a; --line:#1a2a3d; --line-strong:#27405c;
@@ -21,6 +21,7 @@
   --r-sm:8px; --r-md:10px; --r-lg:16px; --r-pill:999px; --control-h:44px;
   --dur-fast:150ms; --dur:300ms; --ease-out:cubic-bezier(.2,.8,.2,1);
   --glow-holo:0 0 12px color-mix(in srgb,var(--holo) 55%,transparent);
+  --card-line:#C8D9E3;               /* the card's outline */
 }
 
 /* ============ 2. BASE ============ */
@@ -84,6 +85,10 @@ h1{font:600 clamp(26px,3.4vw,38px)/1.05 var(--font-display);margin:0;display:fle
 .btn.icon{width:var(--control-h);padding:0}
 .btn svg{width:20px;height:20px}
 #menuBtn[aria-expanded=true]{border-color:var(--holo);color:var(--holo)}
+.tools{display:flex;gap:var(--sp-2);align-items:center}
+.new-field{border-color:color-mix(in srgb,var(--card-line) 45%,transparent)}
+.new-field:hover{border-color:var(--card-line)}
+.text-input{width:100%;min-height:var(--control-h);padding:10px var(--sp-3);border-radius:var(--r-md);border:1px solid var(--line);background:var(--surface-inset)}
 .menu{margin:0;inset:auto;padding:6px;min-width:230px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);color:var(--ink);box-shadow:0 16px 40px #000b}
 @supports (position-area:block-end){.menu{position-area:block-end span-inline-start;position-try-fallbacks:flip-block,flip-inline,flip-block flip-inline;margin-block-start:6px}}
 @supports not (position-area:block-end){.menu{position:fixed}}
@@ -93,19 +98,35 @@ h1{font:600 clamp(26px,3.4vw,38px)/1.05 var(--font-display);margin:0;display:fle
 .menu button:focus-visible{outline:2px solid var(--holo);outline-offset:-2px}
 .menu hr{border:0;border-top:1px solid var(--line);margin:4px 6px}
 
-/* ============ 6. THE PANEL (glass, left side) ============ */
+/* ============ 6. THE CARD (left side): no background, a light-blue outline that's always on ============ */
 .panel{
   position:fixed;z-index:2;left:var(--corner);top:clamp(110px,14vh,140px);bottom:var(--corner);
   width:min(390px,calc(100vw - 2 * var(--corner)));overflow-y:auto;overscroll-behavior:contain;
-  padding:var(--sp-5);border-radius:var(--r-lg);border:1px solid var(--line);
-  background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  padding:var(--sp-5);border-radius:var(--r-lg);
+  border:1px solid var(--card-line);background:transparent;
+  box-shadow:0 0 16px color-mix(in srgb,var(--card-line) 22%,transparent),inset 0 0 22px color-mix(in srgb,var(--card-line) 7%,transparent);
+  text-shadow:0 1px 6px #000c;                      /* keeps text readable over the stars */
   scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent;
 }
-.panel::before{content:"";position:absolute;inset:0 0 auto 0;height:3px;border-radius:var(--r-lg) var(--r-lg) 0 0;background:var(--c);box-shadow:0 0 14px var(--c)}
-.crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;font-size:var(--text-xs);color:var(--dim);margin-bottom:var(--sp-3)}
-.crumbs button{border:0;background:none;padding:2px 4px;border-radius:6px;color:var(--dim)}
-.crumbs button:hover{color:var(--ink)}
-.crumbs button[aria-current=page]{color:var(--c);font-weight:600}
+
+/* the progress path: Brain → field → topic, on a vertical line lit in the field's colour */
+.path ol{list-style:none;margin:0;padding:0}
+.step{position:relative;padding:0 0 12px 28px;--dot:12px}
+.step::before{content:"";position:absolute;left:4px;top:5px;width:var(--dot);height:var(--dot);border-radius:50%;
+  background:color-mix(in srgb,var(--c) 35%,transparent);border:2px solid var(--c);box-shadow:0 0 10px var(--c)}
+.step+.step::after{content:"";position:absolute;left:9px;top:-12px;width:2px;height:19px;background:var(--c);box-shadow:0 0 6px var(--c)}
+.step-name{display:inline-block;padding:0;border:0;background:none;font:600 15px/22px var(--font-display);color:var(--ink-2);text-align:left}
+button.step-name:hover{color:var(--c)}
+.step.is-current{--dot:14px;padding-bottom:4px}
+.step.is-current::before{left:3px;top:4px;background:var(--c)}
+.step.is-current .step-name{color:var(--c);font-size:var(--text-lg)}
+
+/* Back / Forward */
+.nav-btns{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2);margin:var(--sp-3) 0 var(--sp-5)}
+.nav-btns .btn{min-height:40px;border-color:color-mix(in srgb,var(--card-line) 45%,transparent)}
+.nav-btns .btn:not(:disabled):hover{border-color:var(--card-line)}
+.nav-btns .btn:disabled{opacity:.35}
+
 .head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--sp-2)}
 .panel h2{font:600 26px/1.1 var(--font-display);margin:0;color:var(--c,var(--ink));text-wrap:balance}
 .panel h2:focus{outline:none}
@@ -121,7 +142,7 @@ h1{font:600 clamp(26px,3.4vw,38px)/1.05 var(--font-display);margin:0;display:fle
 
 /* rows */
 .rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
-.row{display:flex;align-items:center;gap:6px;padding:6px 6px 6px 12px;border-radius:var(--r-md);background:color-mix(in srgb,var(--surface-2) 85%,transparent);
+.row{display:flex;align-items:center;gap:6px;padding:6px 6px 6px 12px;border-radius:var(--r-md);background:color-mix(in srgb,var(--surface-2) 45%,transparent);
   border:1px solid transparent;transition:border-color var(--dur-fast),background-color var(--dur-fast)}
 .row:hover{border-color:var(--line-strong)}
 .row.is-selected{border-color:var(--c);background:color-mix(in srgb,var(--c) 12%,var(--surface-2))}
@@ -147,15 +168,98 @@ h1{font:600 clamp(26px,3.4vw,38px)/1.05 var(--font-display);margin:0;display:fle
 .levels.big{display:flex;margin-top:var(--sp-4)}
 .levels.big .lvl-btn{width:auto;flex:1;display:flex;gap:6px;justify-content:center;padding:0 8px;height:38px;font-size:var(--text-sm);font-weight:500}
 
-/* add form + back */
+/* add form */
 .add{display:flex;gap:var(--sp-2);margin-top:var(--sp-3)}
 .add input{flex:1;min-height:var(--control-h);padding:10px var(--sp-3);border-radius:var(--r-md);border:1px solid var(--line);background:var(--surface-inset)}
-.back{margin-top:var(--sp-4);width:100%}
 
-/* bottom-right hint */
-.hint-bar{position:fixed;z-index:1;right:var(--edge);bottom:var(--corner);margin:0;font-size:var(--text-xs);color:var(--dim);pointer-events:none}
-.hint-touch{display:none}
-@media (pointer:coarse){.hint-fine{display:none}.hint-touch{display:inline}}
+
+/* ============ 6b. THE STUDY PAGE (a topic with no sub-topics): roadmap + tips + notes ============ */
+.study{position:fixed;inset:0;z-index:5;overflow-y:auto;overscroll-behavior:contain;
+  background:color-mix(in srgb,var(--bg) 84%,transparent);backdrop-filter:blur(6px);
+  scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
+/* it appears after the camera has dived into the star (the dive takes ~1.35 s) */
+.study.entering{animation:study-in .5s var(--ease-out) .95s both}
+@keyframes study-in{from{opacity:0;transform:translateY(14px) scale(.985)}}
+.study-inner{max-width:1240px;margin:0 auto;padding:var(--corner) var(--corner) var(--sp-8)}
+
+.study-top{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:var(--sp-3)}
+.study-top .btn{min-height:40px;border-color:color-mix(in srgb,var(--card-line) 45%,transparent)}
+.study-top .btn:not(:disabled):hover{border-color:var(--card-line)}
+.study-top .btn:disabled{opacity:.35}
+.crumbs ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:2px 6px;font:600 15px var(--font-display)}
+.crumbs li{display:flex;align-items:center;gap:6px;color:var(--ink-2)}
+.crumbs li+li::before{content:"›";color:var(--c)}
+.crumbs button{border:0;background:none;padding:2px 4px;color:var(--ink-2);font:inherit;border-radius:var(--r-sm)}
+.crumbs button:hover{color:var(--c)}
+.crumbs [aria-current]{color:var(--c)}
+
+.study-head{max-width:720px;margin:var(--sp-6) 0 var(--sp-5)}
+.study-head .eyebrow{color:var(--c)}
+.study-head h2{font:600 clamp(30px,4vw,44px)/1.05 var(--font-display);margin:0;color:var(--c);text-shadow:0 0 24px color-mix(in srgb,var(--c) 35%,transparent);text-wrap:balance}
+.study-head h2:focus{outline:none}
+.study-head .levels.big{max-width:460px}
+.study-prog{display:grid;gap:6px;max-width:460px;margin-top:var(--sp-4)}
+.study-prog small{color:var(--dim);font-size:var(--text-sm)}
+.nudge{margin:var(--sp-3) 0 0;color:var(--ink-2);font-size:var(--text-sm)}
+.link-btn{border:0;background:none;padding:0;color:var(--c);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+
+.study-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,360px);gap:var(--sp-5);align-items:start}
+.study-side{display:grid;gap:var(--sp-5)}
+.study-card{padding:var(--sp-5);border-radius:var(--r-lg);border:1px solid var(--card-line);
+  background:color-mix(in srgb,var(--bg) 55%,transparent);
+  box-shadow:0 0 16px color-mix(in srgb,var(--card-line) 18%,transparent),inset 0 0 22px color-mix(in srgb,var(--card-line) 6%,transparent)}
+.study-card h3{font:600 var(--text-lg) var(--font-display);margin:0 0 var(--sp-3);color:var(--ink)}
+.card-head{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-4)}
+.card-head h3{margin:0}
+.btn.small{min-height:34px;padding:4px var(--sp-3);font-size:var(--text-sm)}
+.btn.ghost[aria-pressed=true]{border-color:var(--c);color:var(--c)}
+
+/* the roadmap, roadmap.sh style: a glowing line down the middle, a box per step on it,
+   items branching off left (1st, 3rd…) and right (2nd, 4th…) on dashed arms */
+.roadmap{--arm:30px;list-style:none;margin:0;padding:var(--sp-2) 0;position:relative;display:grid;gap:var(--sp-8)}
+.roadmap::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;transform:translateX(-50%);
+  background:color-mix(in srgb,var(--c) 55%,transparent);box-shadow:0 0 8px var(--c)}
+.rm-step{display:grid;grid-template-columns:1fr minmax(150px,210px) 1fr;grid-auto-flow:row dense;column-gap:var(--arm);row-gap:var(--sp-2);align-items:center}
+.rm-title{grid-column:2;grid-row:1 / span var(--rows);position:relative;z-index:1;
+  display:flex;align-items:center;justify-content:center;gap:var(--sp-2);flex-wrap:wrap;text-align:center;
+  padding:10px 12px;border-radius:var(--r-md);border:2px solid var(--c);
+  background:color-mix(in srgb,var(--c) 16%,var(--bg));box-shadow:0 0 16px color-mix(in srgb,var(--c) 30%,transparent)}
+.rm-title h4{margin:0;font:600 var(--text-md)/1.2 var(--font-display)}
+.rm-title small{color:var(--dim);font-size:12px}
+.rm-step.is-done .rm-title{background:var(--c);color:var(--on-holo)}
+.rm-step.is-done .rm-title small{color:color-mix(in srgb,var(--on-holo) 70%,transparent)}
+.rm-cell{position:relative;display:flex;align-items:center;gap:2px}
+.side-l{grid-column:1;justify-self:end}
+.side-r{grid-column:3;justify-self:start}
+.side-l::after,.side-r::before{content:"";position:absolute;top:50%;width:var(--arm);border-top:2px dashed color-mix(in srgb,var(--c) 50%,transparent)}
+.side-l::after{left:100%}
+.side-r::before{right:100%}
+.rm-item{display:flex;align-items:center;gap:var(--sp-2);min-height:38px;padding:6px 12px;text-align:left;font-size:var(--text-sm);
+  border-radius:var(--r-sm);border:1px solid color-mix(in srgb,var(--c) 40%,transparent);background:color-mix(in srgb,var(--surface-2) 85%,transparent);
+  transition:border-color var(--dur-fast),background-color var(--dur-fast)}
+.rm-item:hover{border-color:var(--c);background:color-mix(in srgb,var(--c) 10%,var(--surface-2))}
+.tick{width:16px;height:16px;border-radius:50%;border:2px solid var(--lvl-0);flex:none;display:grid;place-items:center;font:700 10px/1 var(--font-body);color:var(--on-holo)}
+.rm-item.is-done .tick{background:var(--c);border-color:var(--c)}
+.rm-item.is-done .tick::after{content:"✓"}
+.rm-item.is-done span{color:var(--dim);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--c) 60%,transparent)}
+.rm-add{grid-column:1 / -1;justify-self:center;width:min(420px,100%);position:relative;z-index:1;background:var(--bg);border-radius:var(--r-md)}
+.roadmap.is-editing+.add{margin-top:var(--sp-6)}
+.add.mini{margin-top:var(--sp-2)}
+.add.mini input,.add.mini .btn{min-height:38px}
+.rm-empty{text-align:center;padding:var(--sp-6) 0}
+
+/* tips + notes */
+.tips{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-2)}
+.tips li{display:flex;align-items:flex-start;gap:var(--sp-2);padding:8px 6px 8px 12px;border-left:2px solid var(--c);
+  background:color-mix(in srgb,var(--surface-2) 50%,transparent);border-radius:0 var(--r-sm) var(--r-sm) 0;font-size:var(--text-sm);color:var(--ink-2)}
+.tips li span{flex:1;padding-top:5px}
+.tips .icon-btn{opacity:0}
+.tips li:hover .icon-btn,.tips .icon-btn:focus-visible{opacity:1}
+@media (hover:none){.tips .icon-btn{opacity:1}}
+.notes-head{display:flex;justify-content:space-between;align-items:baseline}
+.notes-status{color:var(--dim);font-size:12px}
+textarea.notes{min-height:220px;resize:vertical;line-height:1.55;font-size:15px}
+.break .hint{margin-top:0}
 
 /* ============ 7. DIALOGS + TOAST ============ */
 dialog{border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);color:var(--ink);padding:var(--sp-6);width:min(480px,92vw)}
@@ -171,8 +275,22 @@ textarea{width:100%;min-height:120px;padding:10px;border-radius:var(--r-md);bord
 /* ============ 8. PHONES: the panel becomes a bottom sheet ============ */
 @media (max-width:760px){
   .panel{top:auto;left:var(--corner);right:var(--corner);width:auto;height:46vh;bottom:var(--corner)}
-  .hint-bar{display:none}
   .count{font-size:var(--text-sm)}
+  /* not enough room beside the title: "+ New field" shrinks to a square "+" (still named "New field") */
+  .new-field{width:var(--control-h);padding:0;font-size:22px}
+  .nf-text{display:none}
+  /* study page: one column; the roadmap line moves to the left and every item hangs off it */
+  .study-top{grid-template-columns:1fr 1fr}
+  .study-top .crumbs{grid-column:1 / -1;grid-row:1}
+  .crumbs ol{justify-content:flex-start}
+  .study-grid{grid-template-columns:1fr}
+  .roadmap::before{left:11px}
+  .rm-step{grid-template-columns:1fr;padding-left:30px;row-gap:6px}
+  .rm-title{grid-column:1;grid-row:auto;justify-content:flex-start;text-align:left}
+  .side-l,.side-r{grid-column:1;justify-self:stretch}
+  .side-l::after{display:none}
+  .side-r::before,.side-l::before{content:"";position:absolute;top:50%;right:100%;left:auto;width:18px;border-top:2px dashed color-mix(in srgb,var(--c) 50%,transparent)}
+  .rm-item{flex:1}
 }
+@media (prefers-reduced-motion:reduce){.study.entering{animation:none}}
 
-.skill-tip{pointer-events:none;opacity:0;border-color:var(--c);transition:opacity var(--dur-fast)}   /* name of the hovered sub-skill triangle */

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#020814">
 <title>Skill Brain</title>
 <meta name="description" content="Caio's map of everything to learn: a hologram brain whose fields open into constellations of topics.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -31,6 +31,7 @@
     <p class="count" id="count"></p>
   </div>
   <div class="tools">
+    <button type="button" class="btn ghost new-field" id="newFieldBtn" aria-label="New field">+<span class="nf-text"> New field</span></button>
     <button type="button" class="btn icon ghost" id="menuBtn" aria-label="More options" title="More options"
       aria-haspopup="menu" aria-expanded="false" commandfor="appMenu" command="toggle-popover">
       <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
@@ -49,7 +50,20 @@
 <!-- the side panel (panel.js draws it) -->
 <aside class="panel" id="panel" aria-label="Skill roadmap"></aside>
 
-<p class="hint-bar"><span class="hint-fine">Drag to rotate · Scroll to zoom · Click a region or a star · Esc = back</span><span class="hint-touch">Drag to rotate · Pinch to zoom · Tap a region or a star</span></p>
+<!-- the study page of a topic with no sub-topics: roadmap, tips, notes (study.js draws it) -->
+<section class="study" id="study" aria-labelledby="studyTitle" hidden></section>
+
+<dialog id="newFieldDialog">
+  <form id="newFieldForm">
+    <h2>New field</h2>
+    <label for="fNewField">A big area you want to learn. It gets its own region on the brain and its own colour.</label>
+    <input id="fNewField" class="text-input" maxlength="80" placeholder="e.g. Languages" required autocomplete="off">
+    <div class="row-btns">
+      <button type="button" class="btn" id="newFieldCancel">Cancel</button>
+      <button type="submit" class="btn primary">Add field</button>
+    </div>
+  </form>
+</dialog>
 
 <dialog id="confirmDialog">
   <h2>Delete this?</h2>

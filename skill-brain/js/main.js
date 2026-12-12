@@ -1,8 +1,9 @@
 // main.js — starts Skill Brain and connects the panel, the 3D scene and the header menu.
 // Pattern (same as Constellation): change the data -> save -> redraw panel + scene.
-import { state, save, find, pathTo, setLevel, addChild, addField, rename, remove, resetToStarter, brainPercent } from "./data.js";
+import { state, save, find, pathTo, setLevel, addChild, addField, rename, remove, resetToStarter, brainPercent, editStudy, MAX_FIELDS } from "./data.js";
 import { $, toast } from "./dom.js";
 import { initPanel, render as renderPanel, focusTitle, focusRow, countAll } from "./panel.js";
+import { initStudy, render as renderStudy } from "./study.js";
 import { initMenu, closeMenu } from "./menu.js";
 
 let scene = null;   // the 3D module, once it has loaded (the panel works without it)
@@ -14,6 +15,7 @@ function header() {
 }
 function refresh() {           // redraw only (navigation)
   renderPanel();
+  renderStudy();
   header();
   scene?.sync();
 }
@@ -23,25 +25,31 @@ function update() {            // data changed: save + redraw
 }
 
 // ============ navigation ============
+// Back / Forward work like a browser: going back (or jumping to an earlier step of the path)
+// remembers where you were, so Forward can take you down again. Going somewhere new forgets it.
+const forwardStack = [];
+function go(path) {
+  const cur = state.path;
+  const upward = path.length < cur.length && path.every((id, i) => cur[i] === id);
+  if (upward) forwardStack.push(cur.slice());
+  else forwardStack.length = 0;
+  state.path = path;
+  refresh();
+  focusTitle();
+}
 const nav = {
-  home() { state.path = []; state.selected = null; refresh(); focusTitle(); },
+  home() { go([]); },
   openField(id) { nav.open(id); },
-  open(id) { state.path = pathTo(id); state.selected = null; refresh(); focusTitle(); },
-  select(id) {                 // a leaf star was clicked: highlight its row in the panel
-    state.selected = id;
-    refresh();
-    focusRow(id);
-  },
-  reveal(id) {                 // a sub-skill triangle on the brain was clicked: open its parent, select it
-    state.path = pathTo(id).slice(0, -1);
-    nav.select(id);
-  },
-  back() {
-    if (state.selected) state.selected = null;
-    else state.path = state.path.slice(0, -1);
+  open(id) { go(pathTo(id)); },   // a topic with no sub-topics opens its study page
+  back() { if (state.path.length) go(state.path.slice(0, -1)); },
+  forward() {
+    const path = forwardStack.pop();
+    if (!path) return;
+    state.path = path.filter((id) => find(id));   // skip anything deleted meanwhile
     refresh();
     focusTitle();
   },
+  canForward: () => forwardStack.length > 0,
 };
 
 // ============ editing ============
@@ -59,9 +67,13 @@ const edit = {
     if (!f) return;
     update();
     toast(`New field: ${f.name}. The brain now has ${state.fields.length} regions.`);
-    $("panel").querySelector(".add input")?.focus();
   },
   rename(id, name) { rename(id, name); update(); },
+  // the study page: change its roadmap / tips / notes. Notes save quietly (no redraw while typing).
+  study(id, change, redraw = true) {
+    editStudy(id, change);
+    if (redraw) update(); else save();
+  },
   remove(id) {
     const hit = find(id);
     if (!hit) return;
@@ -87,7 +99,7 @@ $("confirmYes").onclick = () => {
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || e.target.closest("input, textarea, dialog, [popover]")) return;
   if (document.querySelector("dialog[open]")) return;
-  if (state.path.length || state.selected) nav.back();
+  if (state.path.length) nav.back();
 });
 
 // ============ ⋯ menu: backup / restore / reset ============
@@ -108,7 +120,6 @@ $("restoreForm").onsubmit = (e) => {
     if (!Array.isArray(data) || !data.every(validNode)) throw new Error();
     state.fields = data;
     state.path = [];
-    state.selected = null;
     $("restoreDialog").close();
     update();
     toast("Backup restored");
@@ -118,16 +129,32 @@ $("resetBtn").onclick = () => { closeMenu(); $("resetDialog").showModal(); };
 $("resetNo").onclick = () => $("resetDialog").close();
 $("resetYes").onclick = () => { resetToStarter(); $("resetDialog").close(); update(); toast("Back to the starter roadmap"); };
 
+// ============ "+ New field" (top right): adds a field to the brain and to the path ============
+$("newFieldBtn").onclick = () => {
+  if (state.fields.length >= MAX_FIELDS) { toast(`Up to ${MAX_FIELDS} fields`); return; }
+  $("fNewField").value = "";
+  $("newFieldDialog").showModal();
+};
+$("newFieldCancel").onclick = () => $("newFieldDialog").close();
+$("newFieldForm").onsubmit = (e) => {
+  e.preventDefault();
+  const name = $("fNewField").value.trim();
+  if (!name) return;
+  $("newFieldDialog").close();
+  edit.addField(name);
+};
+
 // ============ start ============
 initMenu();
 initPanel({ ...nav, ...edit });
+initStudy({ ...nav, ...edit });
 refresh();
 
 // The 3D brain loads separately: if WebGL or the network is missing, the panel still works.
 import("./scene.js")
   .then(async (mod) => {
     // init loads brain.glb (Caio's Blender model) first, so wait for it
-    await mod.init($("stage"), { onPickField: nav.openField, onOpen: nav.open, onSelect: nav.select, onReveal: nav.reveal });
+    await mod.init($("stage"), { onPickField: nav.openField, onOpen: nav.open });
     scene = mod;
     $("stageMsg").hidden = true;
   })

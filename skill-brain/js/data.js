@@ -1,10 +1,12 @@
 // data.js — the skill tree: fields > topics > sub-topics > ... (any depth).
 // Only DATA here: loading, saving, the % roll-up and the edit operations. No DOM, no 3D.
 //
-// A node:  { id, name, note?, color? (fields only), level? (leaves: 0|1|2), children? [] }
+// A node:  { id, name, note?, color? (fields only), level? (leaves: 0|1|2), children? [], study? }
 //   level 0 = not started (0%), 1 = learning (50%), 2 = mastered (100%)
 //   a node WITH children ignores `level`: its % is the average of its children (recursion)
+//   study (leaves): { steps: [{ title, items: [{ text, done }] }], tips: [string], notes: string }
 import { STARTER_FIELDS } from "./roadmap.js";
+import { STUDY_STARTERS } from "./study-starters.js";
 
 const KEY = "caio-skill-brain";
 export const MAX_FIELDS = 10;
@@ -35,7 +37,6 @@ function load() {
 export const state = {
   fields: load(),
   path: [],          // ids from a field down to the node being looked at; [] = whole brain
-  selected: null,    // id of a selected leaf (shown in the panel), or null
 };
 
 export function save() {
@@ -130,11 +131,31 @@ export function remove(id) {
   // stop looking at something that no longer exists
   const at = state.path.indexOf(id);
   if (at >= 0) state.path = state.path.slice(0, at);
-  if (state.selected === id) state.selected = null;
 }
 
 export function resetToStarter() {
   state.fields = STARTER_FIELDS.map(withIds);
   state.path = [];
-  state.selected = null;
+}
+
+// ============ the study page of a topic (roadmap steps, tips, notes) ============
+// Reading: my saved study, else a copy of the starter for that name, else empty. Nothing is
+// stored until I change something (so starters improve for every topic I haven't touched yet).
+const emptyStudy = () => ({ steps: [], tips: [], notes: "" });
+export function studyOf(node) {
+  if (node.study) return node.study;
+  const starter = STUDY_STARTERS[node.name];
+  return starter ? { notes: "", ...structuredClone(starter) } : emptyStudy();
+}
+// Changing: the first change stores the study on the node; then `change` edits it.
+export function editStudy(id, change) {
+  const hit = find(id);
+  if (!hit) return;
+  hit.node.study ||= studyOf(hit.node);
+  change(hit.node.study);
+}
+// how many roadmap items are ticked
+export function studyProgress(study) {
+  const items = study.steps.flatMap((s) => s.items);
+  return { done: items.filter((i) => i.done).length, total: items.length };
 }
